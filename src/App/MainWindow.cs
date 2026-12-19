@@ -3,6 +3,8 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Collections.Generic;
 using Microsoft.Win32;
 
@@ -21,7 +23,46 @@ namespace POE2FilterAudioImage {
         readonly TextBlock status = new TextBlock { TextWrapping=TextWrapping.Wrap };
         readonly ComboBox filters = new ComboBox(), sounds = new ComboBox(), media = new ComboBox();
         readonly TextBox items = new TextBox { IsReadOnly=true, TextWrapping=TextWrapping.Wrap,
-            Height=85, VerticalScrollBarVisibility=ScrollBarVisibility.Auto };
+            Height=144, VerticalScrollBarVisibility=ScrollBarVisibility.Auto };
+        internal readonly Image MediaPreview=new Image { Stretch=Stretch.Uniform, Margin=new Thickness(5) };
+
+        Border CreatePreview() {
+            var hint=new TextBlock {
+                Text=L.Text("Select an image or GIF","Selecione uma imagem ou GIF"),
+                Foreground=Brushes.WhiteSmoke, HorizontalAlignment=HorizontalAlignment.Center,
+                VerticalAlignment=VerticalAlignment.Center, TextWrapping=TextWrapping.Wrap
+            };
+            var content=new Grid();
+            content.Children.Add(hint);
+            content.Children.Add(MediaPreview);
+            media.SelectionChanged+=delegate {
+                MediaPreview.Source=null;
+                string name=media.SelectedItem as string;
+                MediaPreview.ToolTip=name;
+                hint.ToolTip=null;
+                hint.Visibility=Visibility.Visible;
+                hint.Text=L.Text("Select an image or GIF","Selecione uma imagem ou GIF");
+                if(name==null) return;
+                try {
+                    // Load a still thumbnail and release the file so it can be replaced during editing.
+                    using(var stream=File.OpenRead(Path.Combine(images,name))) {
+                        var bitmap=new BitmapImage();
+                        bitmap.BeginInit();
+                        bitmap.CacheOption=BitmapCacheOption.OnLoad;
+                        bitmap.StreamSource=stream;
+                        bitmap.DecodePixelHeight=288;
+                        bitmap.EndInit();
+                        bitmap.Freeze();
+                        MediaPreview.Source=bitmap;
+                    }
+                    hint.Visibility=Visibility.Collapsed;
+                } catch(Exception e) {
+                    hint.Text=L.Text("Preview unavailable","Prévia indisponível");
+                    hint.ToolTip=e.Message;
+                }
+            };
+            return new Border { Background=new SolidColorBrush(Color.FromRgb(40,44,52)), Child=content, Height=144 };
+        }
         readonly ListBox saved = new ListBox { Height=95 };
 
         Slider Setting(string label, int value, int max) {
@@ -34,15 +75,17 @@ namespace POE2FilterAudioImage {
             return slider;
         }
 
-        void ButtonFor(string label, Action action) {
+        Button ButtonFor(string label, Action action, Panel parent=null) {
             var button = new Button { Content=label, Padding=new Thickness(8), Margin=new Thickness(0,6,0,6) };
             button.Click += delegate {
                 try { action(); } catch(Exception e) { status.Text=e.Message; }
             };
-            panel.Children.Add(button);
+            (parent ?? panel).Children.Add(button);
+            return button;
         }
 
         internal Action<string,Func<List<Alert>,bool>> ImportProfile;
+        internal Action<string,Action> PlayPreview;
         public MainWindow() : this(null) {}
         internal MainWindow(string imageFolder) {
             if(imageFolder!=null) images=imageFolder;
@@ -55,8 +98,11 @@ namespace POE2FilterAudioImage {
             var paths=new Dictionary<string,string>();
 
             Action save=delegate {};
+            var pendingAudio=new HashSet<string>();
+            Func<Alert,string> describe=a=>a.Category+" — "+a.Sound+"   →   "+a.Media+"   ·   "+(a.Chance ?? 100)+"%";
             Action showList=delegate {
-                saved.ItemsSource=alerts.Select(a=>a.Category+" — "+a.Sound+"   →   "+a.Media+"   ·   "+(a.Chance ?? 100)+"%").ToList();
+                saved.Items.Clear();
+                foreach(var a in alerts) saved.Items.Add(new TextBlock { Text=describe(a) });
             };
             Title="POE2FilterAudioImage";
             Width=780; Height=830; MinWidth=500;
@@ -94,8 +140,44 @@ namespace POE2FilterAudioImage {
             panel.Children.Add(pause);
             panel.Children.Add(history);
             Loaded+=delegate { monitor.Pause(paused); };
-            Closed+=delegate { monitor.Pause(true); overlay.CloseAll(); };
-            panel.Children.Add(new TextBlock { Text=L.Text("Local filter","Filtro local") });
+            var previewOverlay=new Overlay();
+            NAudio.Wave.WasapiOut player=null;
+            NAudio.Wave.AudioFileReader reader=null;
+            Action releaseAudio=delegate {
+                var oldPlayer=player;
+                var oldReader=reader;
+                player=null;
+                reader=null;
+                try { if(oldPlayer!=null) oldPlayer.Dispose(); }
+                finally { if(oldReader!=null) oldReader.Dispose(); }
+            };
+            Action stopPreview=delegate {
+                releaseAudio();
+                previewOverlay.CloseAll();
+            };
+            PlayPreview=(path,show)=>{
+                if(!File.Exists(path)) throw new FileNotFoundException(L.Text("Missing audio: ","Áudio ausente: ")+path);
+                try {
+                    reader=new NAudio.Wave.AudioFileReader(path);
+                    var current=player=new NAudio.Wave.WasapiOut(NAudio.CoreAudioApi.AudioClientShareMode.Shared,false,50);
+                    current.PlaybackStopped+=(sender,args)=>Dispatcher.BeginInvoke(new Action(delegate {
+                        if(current!=player) return;
+                        releaseAudio();
+                        if(args.Exception!=null)
+                            status.Text=L.Text("Could not play audio: ","Não foi possível reproduzir o áudio: ")+args.Exception.Message;
+                    }));
+                    current.Init(reader);
+                    show();
+                    current.Play();
+                } catch { stopPreview(); throw; }
+            };
+            Closed+=delegate { stopPreview(); monitor.Pause(true); overlay.CloseAll(); };
+            var filterHeader=new DockPanel { Margin=new Thickness(0,6,0,4) };
+            var scan=new Button { Content=L.Text("↻ Refresh filters","↻ Atualizar filtros"), Padding=new Thickness(8,4,8,4) };
+            DockPanel.SetDock(scan,Dock.Right);
+            filterHeader.Children.Add(scan);
+            filterHeader.Children.Add(new TextBlock { Text=L.Text("Local filter","Filtro local"), VerticalAlignment=VerticalAlignment.Center });
+            panel.Children.Add(filterHeader);
             panel.Children.Add(filters);
             ButtonFor(L.Text("Open another filter…","Abrir outro filtro…"), delegate {
                 var dlg=new OpenFileDialog { Filter=L.Text("Filters|*.filter","Filtros|*.filter") };
@@ -106,6 +188,34 @@ namespace POE2FilterAudioImage {
             });
             var summary=new TextBlock { TextWrapping=TextWrapping.Wrap };
             bool refreshing=false;
+            scan.Click+=delegate {
+                var current=filters.SelectedItem as string;
+                var previous=sounds.SelectedItem as Rule;
+                refreshing=true;
+                try {
+                    var folders=new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Filters.Folder };
+                    if(current!=null) folders.Add(Path.GetDirectoryName(current));
+                    var files=new HashSet<string>(filters.Items.Cast<string>().Where(File.Exists),StringComparer.OrdinalIgnoreCase);
+                    foreach(var folder in folders.Where(Directory.Exists))
+                        files.UnionWith(Directory.GetFiles(folder,"*.filter"));
+                    for(int i=filters.Items.Count-1;i>=0;i--)
+                        if(!files.Contains((string)filters.Items[i])) filters.Items.RemoveAt(i);
+                    var listed=new HashSet<string>(filters.Items.Cast<string>(),StringComparer.OrdinalIgnoreCase);
+                    foreach(var file in files.OrderBy(f=>f,StringComparer.OrdinalIgnoreCase))
+                        if(listed.Add(file)) filters.Items.Add(file);
+                    summary.Text=string.Format(L.Text("Filters found: {0}","Filtros encontrados: {0}"),files.Count);
+                    if(current==null) return;
+                    if(!files.Contains(current)) {
+                        summary.Text+=L.Text(" · Selected filter removed. Choose another filter."," · Filtro selecionado removido. Escolha outro filtro.");
+                        return;
+                    }
+                    var rules=Filters.Read(current);
+                    sounds.ItemsSource=rules;
+                    if(previous!=null) sounds.SelectedItem=rules.Find(r=>r.Category==previous.Category && r.Sound==previous.Sound);
+                    if(sounds.SelectedIndex<0 && saved.SelectedIndex<0 && rules.Count>0) sounds.SelectedIndex=0;
+                } catch(Exception e) { summary.Text=L.Text("Could not refresh filters: ","Falha ao atualizar filtros: ")+e.Message; }
+                finally { refreshing=false; }
+            };
             Action refresh=delegate {
                 refreshing=true;
                 try {
@@ -162,7 +272,14 @@ namespace POE2FilterAudioImage {
             row.Children.Add(new TextBlock { Text=L.Text("Image or GIF","Imagem ou GIF"), ToolTip=images });
             row.Children.Add(sounds); row.Children.Add(media);
             panel.Children.Add(row);
-            panel.Children.Add(items);
+            var details=new Grid();
+            details.ColumnDefinitions.Add(new ColumnDefinition());
+            details.ColumnDefinitions.Add(new ColumnDefinition());
+            details.Children.Add(items);
+            var preview=CreatePreview();
+            Grid.SetColumn(preview,1);
+            details.Children.Add(preview);
+            panel.Children.Add(details);
             var once=new CheckBox { Content=L.Text("Show once per sound · loop GIF for the selected duration","Exibir uma vez por áudio · repetir o GIF pela duração escolhida"), Margin=new Thickness(0,8,0,6) };
             panel.Children.Add(once);
             var duration=Setting(L.Text("Duration (ms)","Duração (ms)"),3000,10000);
@@ -230,8 +347,15 @@ namespace POE2FilterAudioImage {
             var chance=Setting(L.Text("Display chance (%)","Chance de exibição (%)"),100,100);
             chance.ToolTip=L.Text("0% never shows, 100% always shows. Preview ignores chance.","0% nunca exibe, 100% sempre exibe. A prévia ignora a chance.");
             var opacity=Setting(L.Text("Opacity (%)","Opacidade (%)"),100,100);
+            bool loadingAlert=false;
+            var editNotice=new TextBlock { TextWrapping=TextWrapping.Wrap,FontWeight=FontWeights.SemiBold };
+            panel.Children.Insert(panel.Children.IndexOf(row),editNotice);
             Func<Alert> selection=delegate {
                 var r=sounds.SelectedItem as Rule;
+                if(saved.SelectedIndex>=0 && saved.SelectedIndex<alerts.Count) {
+                    var current=alerts[saved.SelectedIndex];
+                    r=new Rule { Category=current.Category,Sound=current.Sound };
+                }
                 if (r==null || media.SelectedItem==null) { status.Text=L.Text("Select a sound and an image.","Selecione um som e uma imagem."); return null; }
                 if (duration.Value<=0 || size.Value<=0 || effectiveIn+effectiveOut>duration.Value) {
                     status.Text=L.Text("Check the size, duration and combined fade times.","Confira tamanho, duração e soma dos fades."); return null;
@@ -242,11 +366,33 @@ namespace POE2FilterAudioImage {
                     Once=once.IsChecked==true, Opacity=(int)opacity.Value,
                     Size=(int)size.Value, Chance=(int)chance.Value, Sensitivity=(int)sensitivity.Value };
             };
+            var previews=new Grid();
+            previews.ColumnDefinitions.Add(new ColumnDefinition());
+            previews.ColumnDefinitions.Add(new ColumnDefinition());
+            panel.Children.Add(previews);
             ButtonFor(L.Text("Preview overlay","Testar overlay"),delegate {
                 var alert=selection();
-                if(alert!=null) overlay.Show(alert,Path.Combine(images,alert.Media));
-            });
-            ButtonFor(L.Text("Add or update alert","Adicionar ou atualizar alerta"),delegate {
+                if(alert==null) return;
+                stopPreview();
+                previewOverlay.Show(alert,Path.Combine(images,alert.Media));
+            },previews);
+            var withAudio=ButtonFor(L.Text("Preview overlay with audio","Testar overlay com áudio"),delegate {
+                var alert=selection();
+                if(alert==null) return;
+                string path=saved.SelectedIndex>=0 ? paths[alert.Sound] :
+                    Path.Combine(Path.GetDirectoryName((string)filters.SelectedItem),alert.Sound);
+                stopPreview();
+                PlayPreview(path,()=>previewOverlay.Show(alert,Path.Combine(images,alert.Media)));
+            },previews);
+            withAudio.Name="PreviewWithAudio";
+            Grid.SetColumn(withAudio,1);
+            var addButton=ButtonFor(L.Text("Add or update alert","Adicionar ou atualizar alerta"),delegate {
+                if(saved.SelectedIndex>=0) {
+                    if(selection()==null) return;
+                    save();
+                    saved.SelectedIndex=-1;
+                    return;
+                }
                 var alert=selection();
                 if(alert==null) return;
                 var file=Path.Combine(Path.GetDirectoryName((string)filters.SelectedItem),alert.Sound);
@@ -258,6 +404,9 @@ namespace POE2FilterAudioImage {
                 save();
                 status.Text=L.Text("Updated all categories using this sound.","Associação atualizada para todas as categorias deste som.");
             });
+
+            object addLabel=addButton.Content;
+            panel.Children.Add(new TextBlock { Text=L.Text("Select an alert to edit it. Changes are saved automatically.","Selecione um alerta para editar. As alterações são salvas automaticamente."),TextWrapping=TextWrapping.Wrap });
             panel.Children.Add(saved);
             Action<Alert> edit=alert=>{
                 once.IsChecked=alert.Once;
@@ -271,15 +420,21 @@ namespace POE2FilterAudioImage {
                 chance.Value=alert.Chance ?? 100;
             };
             saved.SelectionChanged+=delegate {
+                addButton.Content=addLabel;
+                editNotice.Text="";
                 if(saved.SelectedIndex<0 || saved.SelectedIndex>=alerts.Count) return;
                 var alert=alerts[saved.SelectedIndex];
                 var rule=sounds.Items.Cast<Rule>().FirstOrDefault(r=>r.Sound==alert.Sound && r.Category==alert.Category);
-                if(rule==null || Path.Combine(Path.GetDirectoryName((string)filters.SelectedItem),alert.Sound)!=paths[alert.Sound]) {
-                    status.Text=L.Text("Open the original filter to edit this alert.","Abra o filtro original para editar este alerta.");
-                    return;
+                loadingAlert=true;
+                try {
+                    sounds.SelectedItem=rule;
+                    edit(alert);
+                } finally { loadingAlert=false; }
+                editNotice.Text=L.Text("Editing · ","Editando · ")+alert.Sound+L.Text(" · Auto-save on"," · Salvamento automático");
+                addButton.Content=L.Text("Done editing","Concluir edição");
+                if(saved.IsKeyboardFocusWithin || saved.IsMouseOver) {
+                    editNotice.BringIntoView();
                 }
-                sounds.SelectedItem=rule;
-                edit(alert);
             };
             ButtonFor(L.Text("Remove selected alert","Remover alerta selecionado"),delegate {
                 if(saved.SelectedIndex<0) { status.Text=L.Text("Select an alert from the list.","Selecione um alerta na lista."); return; }
@@ -345,7 +500,8 @@ namespace POE2FilterAudioImage {
             sounds.SelectionChanged += delegate {
                 var r=sounds.SelectedItem as Rule;
                 var active=r==null ? null : alerts.Find(a=>a.Sound==r.Sound);
-                if(!refreshing && !restoring) {
+                if(!refreshing && !restoring && !loadingAlert) {
+                    saved.SelectedIndex=-1;
                     if(active!=null) edit(active);
                     else {
                         chance.Value=100;
@@ -358,8 +514,10 @@ namespace POE2FilterAudioImage {
                     ? L.Text("Audio file found.","Áudio localizado.") : L.Text("Missing audio: ","Áudio ausente: ")+r.Sound;
             };
             filters.SelectionChanged += delegate {
+                saved.SelectedIndex=-1;
                 summary.Text="";
                 sounds.ItemsSource=null;
+                if(filters.SelectedItem==null) return;
                 try {
                     sounds.ItemsSource=Filters.Read((string)filters.SelectedItem);
                     sounds.SelectedIndex=0;
@@ -409,6 +567,16 @@ namespace POE2FilterAudioImage {
                 delay.Stop();
                 saveSucceeded=false;
                 var rule=sounds.SelectedItem as Rule;
+                foreach(var sound in pendingAudio) {
+                    var updated=alerts.Find(a=>a.Sound==sound);
+                    if(updated==null) continue;
+                    try { monitor.Add(updated,paths[sound]); }
+                    catch(Exception e) {
+                        monitor.Remove(sound);
+                        status.Text=L.Text("Suspended alert: ","Alerta suspenso: ")+e.Message;
+                    }
+                }
+                pendingAudio.Clear();
                 try {
                     new LocalSettings {
                         Filter=filters.SelectedItem as string, Media=media.SelectedItem as string,
@@ -425,7 +593,21 @@ namespace POE2FilterAudioImage {
                 } catch(Exception e) { persistence.Text=L.Text("Could not save settings: ","Falha ao salvar configurações: ")+e.Message; }
             };
             delay.Tick+=delegate { save(); };
-            Action schedule=delegate { delay.Stop(); delay.Start(); };
+            Action schedule=delegate {
+                delay.Stop();
+                delay.Start();
+                int index=saved.SelectedIndex;
+                if(loadingAlert || refreshing || index<0 || index>=alerts.Count) return;
+                var previous=alerts[index];
+                var updated=selection();
+                if(updated==null) return;
+                if(updated.Sensitivity!=previous.Sensitivity || updated.Once!=previous.Once || updated.Media!=previous.Media)
+                    pendingAudio.Add(updated.Sound);
+                updated.X=previous.X;
+                updated.Y=previous.Y;
+                alerts[index]=updated;
+                ((TextBlock)saved.Items[index]).Text=describe(updated);
+            };
             foreach(var slider in new[]{duration,fadeIn,fadeOut,size,sensitivity,chance,opacity})
                 slider.ValueChanged+=delegate { schedule(); };
             foreach(var box in new[]{filters,sounds,media})

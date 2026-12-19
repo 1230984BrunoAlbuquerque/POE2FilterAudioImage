@@ -91,15 +91,29 @@ class Tests {
             duration.Value=4500;
             media.Items.Add(gif);
             media.SelectedItem=gif;
+            if(window.MediaPreview.Source==null) throw new Exception("GIF thumbnail");
+            using(File.Open(gif,FileMode.Open,FileAccess.ReadWrite,FileShare.None)) {}
             if(duration.IsEnabled || duration.Value!=400) throw new Exception("lock GIF");
             media.Items.Add("still.png");
             media.SelectedItem="still.png";
+            if(window.MediaPreview.Source!=null) throw new Exception("missing thumbnail");
             if(!duration.IsEnabled || duration.Value!=4500) throw new Exception("restore PNG");
             var filters=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.ComboBox>(panel.Children),box=>box.Name!="Language");
             filters.Items.Add(filter);
             filters.SelectedItem=filter;
             var sounds=(System.Windows.Controls.ComboBox)grid.Children[2];
             sounds.SelectedIndex=1;
+            var headerPanel=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.DockPanel>(panel.Children));
+            var scan=(System.Windows.Controls.Button)headerPanel.Children[0];
+            var newFilter=Path.Combine(dir,"new.filter");
+            File.Copy(filter,newFilter);
+            scan.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            if(!filters.Items.Contains(newFilter) || (string)filters.SelectedItem!=filter || sounds.SelectedIndex!=1)
+                throw new Exception("filter discovery");
+            File.Move(newFilter,newFilter+".off");
+            scan.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            if(filters.Items.Contains(newFilter) || (string)filters.SelectedItem!=filter || sounds.SelectedIndex!=1)
+                throw new Exception("filter removal");
             var refresh=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.Button>(panel.Children),
                 button=>button.Content.ToString().Contains("Refresh audio"));
             media.SelectedItem="test.gif";
@@ -176,14 +190,58 @@ class Tests {
             if(editSliders[0].IsEnabled || editSliders[0].Value!=400) throw new Exception("automatic cycle");
             once.IsChecked=true;
             if(editSliders[0].Value!=2000) throw new Exception("manual duration");
+            if(Environment.GetEnvironmentVariable("POE_TEST_PLAYBACK")=="1") {
+                var silent=Path.Combine(dir,"silent.wav");
+                using(var writer=new NAudio.Wave.WaveFileWriter(silent,new NAudio.Wave.WaveFormat(44100,16,1)))
+                    writer.Write(new byte[22050],0,22050);
+                bool opened=false;
+                editor.PlayPreview(silent,delegate { opened=true; });
+                if(!opened) throw new Exception("WAV preview failed");
+            }
+            var previewRow=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.Grid>(editorPanel.Children),
+                g=>g.Children.Count==2 && g.Children[1] is System.Windows.Controls.Button);
+            var previewAudio=(System.Windows.Controls.Button)previewRow.Children[1];
+            string selectedAudio=null;
+            editor.PlayPreview=(file,show)=>selectedAudio=file;
+            previewAudio.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            if(selectedAudio!=wav) throw new Exception("selected preview sound");
+            // Changing rows before the debounce expires must not overwrite the next alert.
+            var extra=Path.Combine(dir,"extra.poeprofile");
+            Profiles.Export(extra,new List<Alert>{new Alert { Sound="extra.wav", Category="Other", Media="test.gif", Chance=44, Size=350 }},dir);
+            editor.ImportProfile(extra,entries=>true);
+            var list=System.Linq.Enumerable.Last(System.Linq.Enumerable.OfType<System.Windows.Controls.ListBox>(editorPanel.Children));
+            list.SelectedIndex=0;
+            if(editSliders[5].Value!=13 || editSliders[6].Value!=60) throw new Exception("edit selection");
+            editSliders[0].Value=1740;
+            editSliders[3].Value=923;
+            editSliders[4].Value=74;
+            editSliders[5].Value=32;
+            editSliders[6].Value=42;
+            var editGrid=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.Primitives.UniformGrid>(editorPanel.Children));
+            ((System.Windows.Controls.ComboBox)editGrid.Children[3]).SelectedItem="new.gif";
+            list.SelectedIndex=1;
+            if(editSliders[5].Value!=44 || editSliders[3].Value!=350) throw new Exception("edit switched");
+            previewAudio.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            if(selectedAudio!=Path.Combine(dir,"extra.wav")) throw new Exception("saved preview sound");
+            editSliders[5].Value=17;
+            list.SelectedIndex=0;
+            if(editor.MediaPreview.Source==null || (string)editor.MediaPreview.ToolTip!="new.gif") throw new Exception("saved thumbnail");
+            if(editSliders[5].Value!=32 || editSliders[0].Value!=1740) throw new Exception("edit lost");
             var lang=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.ComboBox>(editorPanel.Children),b=>b.Name=="Language");
             if(lang.SelectedIndex!=0) throw new Exception("English default");
             lang.SelectedIndex=1;
             editor.Close();
+            var edited=LocalSettings.Load(dir).Alerts;
+            if(edited.Count!=2 || edited[0].Media!="new.gif" || edited[0].Duration!=1740 || edited[0].Size!=923 ||
+                edited[0].Sensitivity!=74 || edited[0].Chance!=32 || edited[0].Opacity!=42 ||
+                edited[1].Chance!=17 || edited[1].Size!=350) throw new Exception("edit persistence");
             var pt=new MainWindow(dir);
             var ptPanel=(System.Windows.Controls.StackPanel)((System.Windows.Controls.ScrollViewer)pt.Content).Content;
-            if(!System.Linq.Enumerable.Any(System.Linq.Enumerable.OfType<System.Windows.Controls.Button>(ptPanel.Children),
-                b=>b.Content.ToString()=="Testar overlay")) throw new Exception("Portuguese");
+            var ptRow=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.Grid>(ptPanel.Children),
+                g=>g.Children.Count==2 && g.Children[1] is System.Windows.Controls.Button);
+            if(((System.Windows.Controls.Button)ptRow.Children[0]).Content.ToString()!="Testar overlay" ||
+                ((System.Windows.Controls.Button)ptRow.Children[1]).Content.ToString()!="Testar overlay com áudio")
+                throw new Exception("Portuguese");
             pt.Close();
             var longPath=Path.Combine(dir,"long.wav");
             var noise=new Random(40);
@@ -204,7 +262,7 @@ class Tests {
             single.Process(new float[24000],48000);
             single.Process(sound,48000);
             if(matches!=2) throw new Exception("second sound");
-            Console.WriteLine("OK: 5s lockout + looping GIF + opacity + English/Portuguese + profile restore");
+            Console.WriteLine("OK: audio preview + thumbnails + direct alert editing + 5s lockout + looping GIF + opacity + English/Portuguese + profile restore");
             Console.WriteLine("OK: categories + profile import/export + WPF + GIF timing + monitor lifecycle + refresh + autosave + chance + 5120px");
             foreach (var input in Environment.GetCommandLineArgs()) {
                 if (input.EndsWith(".gif")) {

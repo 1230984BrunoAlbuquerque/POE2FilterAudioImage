@@ -19,7 +19,7 @@ The interface defaults to English. To switch to Brazilian Portuguese, select **P
 
 ## Alert settings
 
-Select a saved alert, adjust its settings, then click **Add or update alert** to apply your changes. Each sound has one associated image or GIF, even if it appears in multiple filter categories.
+Click a saved alert in the list to load its settings. Changes to the image and controls are applied and saved automatically. Click **Done editing** to leave edit mode or select another alert. Each sound has one associated image or GIF, even if it appears in multiple filter categories.
 
 - **Show once per sound** lets you set the display duration. The GIF loops in the same window and fades in and out only once. After a match, the detector ignores that sound for the full length of the audio file, even if another item triggers it. Other sounds remain active.
 - **Duration** is automatic for GIFs when **Show once per sound** is off. The app plays one cycle, uses 100 ms for frames with missing or zero delays, and shortens the fades proportionally if needed.
