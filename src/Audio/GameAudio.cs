@@ -65,7 +65,7 @@ interface Capture {void Buffer(out IntPtr p,out int n,out int flags,IntPtr a,Int
                 // AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK, target PID, include process tree.
                 Marshal.Copy(new int[]{1,pid,0},0,blob.Data,3);
                 Marshal.ThrowExceptionForHR(ActivateAudioInterfaceAsync(@"VAD\Process_Loopback",ref id,ref blob,callback,out op));
-                if (!callback.Ready.WaitOne(5000)) throw new TimeoutException("Tempo esgotado ao abrir o áudio.");
+                if (!callback.Ready.WaitOne(5000)) throw new TimeoutException(L.Text("Audio initialization timed out.","Tempo esgotado ao abrir o áudio."));
                 Marshal.ThrowExceptionForHR(callback.Result);
                 return (Client)callback.Instance;
             } finally {
@@ -89,7 +89,7 @@ interface Capture {void Buffer(out IntPtr p,out int n,out int flags,IntPtr a,Int
                 var id=typeof(Capture).GUID;
                 client.Service(ref id,out capture);
                 client.Start();
-                Report("Monitorando · PID "+pid);
+                Report(L.Text("Monitoring · PID ","Monitorando · PID ")+pid);
                 while (!stopping) {
                     int n,flags; IntPtr data;
                     capture.Next(out n);
@@ -106,7 +106,7 @@ interface Capture {void Buffer(out IntPtr p,out int n,out int flags,IntPtr a,Int
                     if(!stopping && MonoSamples!=null) MonoSamples(samples,48000);
                 }
                 client.Stop();
-            } catch(Exception e) { Report("Erro de áudio · "+e.Message+" ("+e.HResult.ToString("X")+")"); }
+            } catch(Exception e) { Report(L.Text("Audio error · ","Erro de áudio · ")+e.Message+" ("+e.HResult.ToString("X")+")"); }
             finally {
                 if(capture!=null) Marshal.ReleaseComObject(capture);
                 if(client!=null) Marshal.ReleaseComObject(client);
@@ -114,6 +114,3 @@ interface Capture {void Buffer(out IntPtr p,out int n,out int flags,IntPtr a,Int
         }
     }
 }
-
-
-

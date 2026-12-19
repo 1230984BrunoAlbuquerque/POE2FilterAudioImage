@@ -1,40 +1,63 @@
 # POE2FilterAudioImage
 
-Aplicativo WPF para associar sons personalizados do filtro do Path of Exile 2 a imagens e GIFs. A captura usa o processo do jogo e seus filhos no Windows com suporte a WASAPI Process Loopback. Não há captura geral como alternativa.
+POE2FilterAudioImage is a Windows desktop app that displays an image or animated GIF when it detects a custom loot filter sound in Path of Exile 2.
 
-## Teste em jogo
+The app uses WASAPI process loopback to capture audio from the game and its child processes. If process capture is unavailable, the app does not fall back to recording system-wide audio.
 
-1. Mantenha NAudio.dll junto de bin/POE2FilterAudioImage.exe. Coloque os GIFs, PNG ou JPEG em Images antes de abrir o aplicativo.
-2. Escolha o mesmo filtro local que está ativo no jogo. O seletor combina a categoria principal numerada e o arquivo de áudio. Confira os itens e selecione a imagem.
-3. Use **Testar overlay** para verificar a mídia. Depois clique em **Adicionar ou atualizar alerta** para registrar o som. A prévia não ativa o detector.
-4. Abra o PoE 2 em janela sem bordas no monitor principal. Confira **Monitorando** e o PID. O botão de pausa interrompe a captura até a retomada manual. Ao reiniciar o jogo, a reconexão é automática se o monitoramento estiver ativo.
-5. Faça o jogo tocar um alerta cadastrado. A lista registra horário, som e similaridade com a referência. Aumente a sensibilidade se faltarem disparos e diminua se houver falsos positivos. Aplique a mudança adicionando ou atualizando o alerta novamente.
+## Getting started
 
-## Limites do teste
+1. Extract the release ZIP and keep `NAudio.dll` next to `POE2FilterAudioImage.exe`. Place your GIF, PNG, or JPEG files in the `Images` folder.
+2. Launch the app and select the same local loot filter you use in the game. The app looks in `Documents\My Games\Path of Exile 2` by default.
+3. Under **Category / sound**, choose a filter section and audio file. Review the associated items, then select an image or GIF.
+4. Click **Preview overlay** to check the visual effect. Click **Add or update alert** to register the sound with the detector.
+5. Run Path of Exile 2 in borderless windowed mode on your primary monitor. Look for **Monitoring** followed by the game's process ID (PID).
+6. Trigger the configured sound in the game. The detection history shows the time, sound, and similarity to the reference audio.
 
-O detector compara um trecho de até 180 ms no início audível dos primeiros dois segundos de cada referência com o sinal do jogo. A comparação por correlação normalizada tolera mudanças de volume. Efeitos que encobrem o som, alteração de velocidade ou timbre e referências parecidas podem causar erros. O intervalo contra duplicatas pode suprimir repetições próximas do mesmo arquivo.
+The app reconnects automatically when the game restarts. If you click **Pause monitoring**, capture stays paused until you click **Resume monitoring**.
 
-Cada som tem uma única mídia mesmo que apareça em várias categorias. A leitura cobre blocos Show com BaseType entre aspas antes de CustomAlertSound ou CustomAlertSoundOptional. GIFs usam um ciclo, com 100 ms por quadro sem tempo positivo e fades proporcionais quando necessário. Os alertas ocupam o centro do monitor principal e posições laterais quando há espaço.
+The interface defaults to English. To switch to Brazilian Portuguese, select **Português (BR)** under **Language**. The window reopens in the selected language and remembers your preference.
 
-O aplicativo salva automaticamente os alertas, o filtro, a seleção atual, os controles e a pausa em %LOCALAPPDATA%\POE2FilterAudioImage\settings.json. A versão anterior fica em settings.json.bak. Para aplicar alterações ao alerta ativo, clique em Adicionar ou atualizar alerta. Ao reabrir, alertas com arquivos ausentes ficam suspensos até restaurar os arquivos e clicar em Atualizar áudios e imagens. O arquivo .poeprofile exportado inclui JSON e mídias visuais. Os filtros e sons ficam fora do pacote.
+## Alert settings
 
-## Importar perfil
+Select a saved alert, adjust its settings, then click **Add or update alert** to apply your changes. Each sound has one associated image or GIF, even if it appears in multiple filter categories.
 
-Selecione o filtro local, clique em **Importar perfil…** e abra o arquivo .poeprofile diretamente. As regras novas são adicionadas às atuais. Se houver sons em comum, confirme a substituição ou cancele a importação inteira. Imagens idênticas com o mesmo nome são reutilizadas. Imagens diferentes recebem um sufixo numérico.
+- **Show once per sound** lets you set the display duration. The GIF loops in the same window and fades in and out only once. After a match, the detector ignores that sound for the full length of the audio file, even if another item triggers it. Other sounds remain active.
+- **Duration** is automatic for GIFs when **Show once per sound** is off. The app plays one cycle, uses 100 ms for frames with missing or zero delays, and shortens the fades proportionally if needed.
+- **Opacity (%)** sets the maximum opacity from 0% to 100%. Older profiles default to 100% opacity with **Show once per sound** off.
+- **Display chance (%)** controls how often a detected sound triggers the visual alert. Each detection gets an independent roll. At 0% the alert never appears automatically. At 100% it always appears. Previews bypass this setting. The probability does not affect the game's audio or detection sensitivity.
+- **Sensitivity (%)** controls how closely the game audio must match the reference. Increase it if the app misses alerts or decrease it if you see false positives.
 
-O app procura os áudios na pasta do filtro selecionado e na pasta padrão do PoE 2. Quando faltar um áudio, restaure o arquivo no caminho indicado e clique em **Atualizar áudios e imagens**. Os demais alertas continuam disponíveis.
+Alerts appear in the center of the primary monitor. Additional alerts appear to the sides when space allows.
 
-O importador aceita até 2.000 regras, 1 MiB de JSON, 64 MiB por mídia e 256 MiB de mídias descompactadas no total.
+## Settings and profiles
 
-## Desenvolvimento
+The app automatically saves your alerts, selected filter, current selections, control values, language, and pause state in `%LOCALAPPDATA%\POE2FilterAudioImage\settings.json`. The previous version is kept in `settings.json.bak`.
 
-Execute ./build.ps1 no Windows com .NET Framework 4.x de 64 bits. O script compila, copia o NAudio 1.10.0 e sua licença e executa os testes básicos. O projeto SDK .NET 10 é uma alternativa não validada nesta máquina.
+Use **Export profile…** to share your rules and visual media in a `.poeprofile` file. The package contains JSON settings and images. Recipients need their own loot filter and matching audio files.
 
-Execute ./probe.ps1 para testar isolamento por processo. O teste reproduz dois sinais breves de baixo volume em processos diferentes. bin/Tests.exe aceita caminhos de MP3 e WAV para testar detecção individual com ruído sintético e caminhos de GIF para exibir uma prévia.
+### Importing a profile
 
-O protótipo em legacy é independente e captura o áudio geral.
+1. Select your local loot filter.
+2. Click **Import profile…** and open the `.poeprofile` file directly.
+3. If any sounds already have alerts, confirm that you want to replace those rules or cancel the entire import. Unrelated rules stay intact.
 
+The app reuses identical images with matching filenames. If the contents differ, it adds a numeric suffix to the imported filename.
 
-## Chance por alerta
+The app looks for sounds in the selected filter's folder and the default PoE 2 folder. If a file is missing, the affected alert stays suspended. Restore the file and click **Refresh audio and images** to reactivate it. Other alerts remain available.
 
-Selecione um alerta salvo, ajuste **Chance de exibição (%)** e clique em **Adicionar ou atualizar alerta**. A cada detecção, o app faz um sorteio independente para aquela regra. Com 0% a imagem nunca aparece automaticamente e com 100% sempre aparece. A prévia ignora o sorteio. O som do jogo e a sensibilidade permanecem iguais.
+Import limits are 2,000 rules, 1 MiB of JSON, 64 MiB per media file, and 256 MiB of uncompressed media in total.
+
+## Detection and filter limitations
+
+The detector searches the first two seconds of each reference file for the audible onset and compares up to 180 ms of audio against the game signal. Normalized correlation helps account for volume differences. Loud combat effects, changes in playback speed or tone, and similar reference sounds can cause missed detections or false positives. Duplicate suppression can also skip closely spaced repetitions of the same sound.
+
+The filter parser supports `Show` blocks with quoted `BaseType` values before `CustomAlertSound` or `CustomAlertSoundOptional`. It groups sounds under the main numbered section headings.
+
+## Development
+
+The app uses WPF. Run `./build.ps1` from the repository root in PowerShell on Windows with the 64-bit .NET Framework 4.x compiler. The script builds `bin/POE2FilterAudioImage.exe`, copies NAudio 1.10.0 and its license, and runs the basic tests. The alternative .NET 10 SDK project has not been validated on the development machine.
+
+- Run `./probe.ps1` to test process isolation. It plays two brief, low-volume signals from separate processes.
+- Pass MP3 or WAV paths to `bin/Tests.exe` to test individual sounds mixed with synthetic noise. Pass a GIF path to preview the overlay.
+
+The standalone prototype in `legacy` captures system-wide audio.

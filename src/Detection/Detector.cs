@@ -9,7 +9,8 @@ namespace POE2FilterAudioImage {
         const int Bits=11, N=1<<Bits, Hop=512, Rate=8000;
         sealed class Pattern {
             public Complex[] Spectrum=new Complex[N];
-            public int Length, Cooldown;
+            public int Length;
+            public long Cooldown;
             public double Energy, Threshold;
             public long Next;
         }
@@ -23,10 +24,15 @@ namespace POE2FilterAudioImage {
         public event Action<string,double> Match;
 
         public static float[] Read(string path) {
+            double ignored;
+            return Read(path,out ignored);
+        }
+        public static float[] Read(string path,out double seconds) {
             using(var file=new AudioFileReader(path)) {
+                seconds=file.TotalTime.TotalSeconds;
                 ISampleProvider source=file;
                 if(file.WaveFormat.Channels==2) source=new StereoToMonoSampleProvider(source);
-                if(source.WaveFormat.Channels!=1) throw new NotSupportedException("Use áudio mono ou estéreo.");
+                if(source.WaveFormat.Channels!=1) throw new NotSupportedException(L.Text("Use mono or stereo audio.","Use áudio mono ou estéreo."));
                 var resampled=new WdlResamplingSampleProvider(source,48000);
                 var buffer=new float[48000*2];
                 int used=0,n;
@@ -37,7 +43,7 @@ namespace POE2FilterAudioImage {
         }
 
         public void Register(string sound,float[] mono,int sampleRate) { Register(sound,mono,sampleRate,85); }
-        public void Register(string sound,float[] mono,int sampleRate,int sensitivity) {
+        public void Register(string sound,float[] mono,int sampleRate,int sensitivity,double onceSeconds=0) {
             if(sampleRate!=48000) throw new ArgumentException("48 kHz");
             var data=new float[mono.Length/6];
             for(int i=0;i<data.Length;i++)
@@ -46,8 +52,8 @@ namespace POE2FilterAudioImage {
             float peak=0;
             foreach(float v in data) peak=Math.Max(peak,Math.Abs(v));
             while(first<data.Length && Math.Abs(data[first])<peak*0.07) first++;
-            var p=new Pattern { Length=Math.Min(1440,data.Length-first),Cooldown=Math.Max(Rate/2,data.Length+Rate/4),Threshold=0.76-0.005*sensitivity };
-            if(peak<0.00001 || p.Length<240) throw new ArgumentException("Som vazio ou curto demais.");
+            var p=new Pattern { Length=Math.Min(1440,data.Length-first),Cooldown=onceSeconds>0 ? (long)Math.Ceiling(onceSeconds*Rate) : Math.Max(Rate/2,data.Length+Rate/4),Threshold=0.76-0.005*sensitivity };
+            if(peak<0.00001 || p.Length<240) throw new ArgumentException(L.Text("Audio is empty or too short.","Som vazio ou curto demais."));
             for(int i=0;i<p.Length;i++) {
                 float v=data[first+i];
                 p.Spectrum[i].X=v;
@@ -110,5 +116,3 @@ namespace POE2FilterAudioImage {
         }
     }
 }
-
-

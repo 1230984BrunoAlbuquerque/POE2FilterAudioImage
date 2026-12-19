@@ -66,13 +66,13 @@ class Tests {
             int simulated=0;
             monitor.Locate=()=>simulated;
             monitor.Pause(false);
-            if(state!="Aguardando PoE 2") throw new Exception("wait");
+            if(state!="Waiting for PoE 2") throw new Exception("wait");
             simulated=System.Diagnostics.Process.GetCurrentProcess().Id;
             monitor.Check();
             if(monitor.ConnectedPid!=simulated) throw new Exception("attach");
             monitor.Pause(true);
             monitor.Check();
-            if(state!="Pausado" || monitor.ConnectedPid!=0) throw new Exception("paused");
+            if(state!="Paused" || monitor.ConnectedPid!=0) throw new Exception("paused");
             monitor.Pause(false);
             if(monitor.ConnectedPid!=simulated) throw new Exception("resume");
             simulated=0;
@@ -95,13 +95,13 @@ class Tests {
             media.Items.Add("still.png");
             media.SelectedItem="still.png";
             if(!duration.IsEnabled || duration.Value!=4500) throw new Exception("restore PNG");
-            var filters=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.ComboBox>(panel.Children));
+            var filters=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.ComboBox>(panel.Children),box=>box.Name!="Language");
             filters.Items.Add(filter);
             filters.SelectedItem=filter;
             var sounds=(System.Windows.Controls.ComboBox)grid.Children[2];
             sounds.SelectedIndex=1;
             var refresh=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.Button>(panel.Children),
-                button=>button.Content.ToString().Contains("Atualizar áudios"));
+                button=>button.Content.ToString().Contains("Refresh audio"));
             media.SelectedItem="test.gif";
             File.Copy(gif,Path.Combine(dir,"new.gif"));
             File.AppendAllText(filter,"\nShow\nCustomAlertSound \"new.mp3\"");
@@ -114,7 +114,7 @@ class Tests {
                 for(int i=0;i<12000;i++) writer.WriteSample((float)Math.Sin(i*0.1));
             }
             var add=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.Button>(panel.Children),
-                button=>button.Content.ToString().StartsWith("Adicionar"));
+                button=>button.Content.ToString().StartsWith("Add or update"));
             foreach(int percent in new[]{0,1,25,50,99,100}) {
                 var check=new Alert { Chance=percent };
                 int hits=0;
@@ -122,7 +122,7 @@ class Tests {
                 if(hits!=percent) throw new Exception("chance");
             }
             if(!new Alert { Chance=null }.ShouldShow(99)) throw new Exception("legacy chance");
-            System.Linq.Enumerable.Last(System.Linq.Enumerable.OfType<System.Windows.Controls.Slider>(panel.Children)).Value=37;
+            System.Linq.Enumerable.ElementAt(System.Linq.Enumerable.OfType<System.Windows.Controls.Slider>(panel.Children),5).Value=37;
             var sizeRow=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.StackPanel>(panel.Children));
             ((System.Windows.Controls.TextBox)sizeRow.Children[0]).Text="4096";
             ((System.Windows.Controls.Button)sizeRow.Children[1]).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
@@ -145,21 +145,66 @@ class Tests {
             var missing=new MainWindow(dir);
             var missingView=(System.Windows.Controls.StackPanel)((System.Windows.Controls.ScrollViewer)missing.Content).Content;
             if(!System.Linq.Enumerable.Any(System.Linq.Enumerable.OfType<System.Windows.Controls.TextBlock>(missingView.Children),
-                label=>label.Text.Contains("Alerta suspenso"))) throw new Exception("missing sound");
+                label=>label.Text.Contains("Suspended alert"))) throw new Exception("missing sound");
             File.Move(wav+".off",wav);
             System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.Button>(missingView.Children),
-                button=>button.Content.ToString().Contains("Atualizar áudios")).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                button=>button.Content.ToString().Contains("Refresh audio")).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             if(System.Linq.Enumerable.Any(System.Linq.Enumerable.OfType<System.Windows.Controls.TextBlock>(missingView.Children),
-                label=>label.Text.Contains("Alerta suspenso"))) throw new Exception("reconnect sound");
+                label=>label.Text.Contains("Suspended alert"))) throw new Exception("reconnect sound");
             var replacement=Path.Combine(dir,"replace.poeprofile");
-            Profiles.Export(replacement,new List<Alert>{new Alert { Sound="other.wav",Category="Gems",Media="test.gif",Chance=13,Size=830,Sensitivity=69 }},dir);
+            Profiles.Export(replacement,new List<Alert>{new Alert { Sound="other.wav",Category="Gems",Media="test.gif",Chance=13,Size=830,Sensitivity=69,Once=true,Duration=2000,Opacity=60 }},dir);
             missing.ImportProfile(replacement,entries=>false);
             if(LocalSettings.Load(dir).Alerts[0].Chance!=37) throw new Exception("cancel import");
             missing.ImportProfile(replacement,entries=>true);
             missing.Close();
             var restoredRule=LocalSettings.Load(dir).Alerts[0];
-            if(restoredRule.Chance!=13 || restoredRule.Size!=830 || restoredRule.Sensitivity!=69)
+            if(!restoredRule.Once || restoredRule.Opacity!=60 || restoredRule.Duration!=2000 || restoredRule.Chance!=13 || restoredRule.Size!=830 || restoredRule.Sensitivity!=69)
                 throw new Exception("imported settings");
+            if(restoredRule.OpacityAt(100)!=0.3 || restoredRule.OpacityAt(400)!=0.6 ||
+                restoredRule.OpacityAt(1800)!=0.3 || restoredRule.OpacityAt(2000)!=0)
+                throw new Exception("opacity curve");
+            int[] ends={100,400};
+            if(Overlay.FrameAt(400,ends,true)!=0 || Overlay.FrameAt(400,ends,false)!=1 ||
+                Overlay.FrameAt(900,ends,true)!=1) throw new Exception("loop");
+            var editor=new MainWindow(dir);
+            var editorPanel=(System.Windows.Controls.StackPanel)((System.Windows.Controls.ScrollViewer)editor.Content).Content;
+            var once=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.CheckBox>(editorPanel.Children));
+            var editSliders=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.OfType<System.Windows.Controls.Slider>(editorPanel.Children));
+            if(once.IsChecked!=true || !editSliders[0].IsEnabled || editSliders[0].Value!=2000 || editSliders[6].Value!=60)
+                throw new Exception("restore loop");
+            once.IsChecked=false;
+            if(editSliders[0].IsEnabled || editSliders[0].Value!=400) throw new Exception("automatic cycle");
+            once.IsChecked=true;
+            if(editSliders[0].Value!=2000) throw new Exception("manual duration");
+            var lang=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.ComboBox>(editorPanel.Children),b=>b.Name=="Language");
+            if(lang.SelectedIndex!=0) throw new Exception("English default");
+            lang.SelectedIndex=1;
+            editor.Close();
+            var pt=new MainWindow(dir);
+            var ptPanel=(System.Windows.Controls.StackPanel)((System.Windows.Controls.ScrollViewer)pt.Content).Content;
+            if(!System.Linq.Enumerable.Any(System.Linq.Enumerable.OfType<System.Windows.Controls.Button>(ptPanel.Children),
+                b=>b.Content.ToString()=="Testar overlay")) throw new Exception("Portuguese");
+            pt.Close();
+            var longPath=Path.Combine(dir,"long.wav");
+            var noise=new Random(40);
+            using(var writer=new NAudio.Wave.WaveFileWriter(longPath,new NAudio.Wave.WaveFormat(48000,16,1))) {
+                for(int i=0;i<240000;i++) writer.WriteSample(i<12000 ? (float)noise.NextDouble()-0.5f : 0f);
+            }
+            double seconds;
+            var sound=Detector.Read(longPath,out seconds);
+            if(seconds!=5 || sound.Length>96000) throw new Exception("full length");
+            var single=new Detector();
+            single.Register("long",sound,48000,85,seconds);
+            int matches=0;
+            single.Match+=(name,score)=>matches++;
+            single.Process(sound,48000);
+            single.Process(new float[48000],48000);
+            single.Process(sound,48000);
+            if(matches!=1) throw new Exception("duplicate at 3s");
+            single.Process(new float[24000],48000);
+            single.Process(sound,48000);
+            if(matches!=2) throw new Exception("second sound");
+            Console.WriteLine("OK: 5s lockout + looping GIF + opacity + English/Portuguese + profile restore");
             Console.WriteLine("OK: categories + profile import/export + WPF + GIF timing + monitor lifecycle + refresh + autosave + chance + 5120px");
             foreach (var input in Environment.GetCommandLineArgs()) {
                 if (input.EndsWith(".gif")) {

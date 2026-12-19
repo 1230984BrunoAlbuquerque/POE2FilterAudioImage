@@ -15,21 +15,21 @@ namespace POE2FilterAudioImage {
                name.EndsWith(".") || name!=name.Trim() ||
                System.Text.RegularExpressions.Regex.IsMatch(name,@"^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])\s*(\.|$)",
                    System.Text.RegularExpressions.RegexOptions.IgnoreCase))
-                throw new InvalidDataException("Nome de arquivo inválido no perfil.");
+                throw new InvalidDataException(L.Text("Invalid filename in profile.","Nome de arquivo inválido no perfil."));
         }
 
         static byte[] ReadEntry(ZipArchiveEntry entry,int limit) {
             if(entry==null || entry.Length<=0 || entry.Length>limit)
-                throw new InvalidDataException("Arquivo ausente, vazio ou grande demais no perfil.");
+                throw new InvalidDataException(L.Text("Missing, empty or oversized file in profile.","Arquivo ausente, vazio ou grande demais no perfil."));
             var bytes=new byte[(int)entry.Length];
             using(var input=entry.Open()) {
                 int pos=0;
                 while(pos<bytes.Length) {
                     int n=input.Read(bytes,pos,bytes.Length-pos);
-                    if(n==0) throw new InvalidDataException("Arquivo incompleto no perfil.");
+                    if(n==0) throw new InvalidDataException(L.Text("Incomplete file in profile.","Arquivo incompleto no perfil."));
                     pos+=n;
                 }
-                if(input.ReadByte()!=-1) throw new InvalidDataException("Tamanho inválido no perfil.");
+                if(input.ReadByte()!=-1) throw new InvalidDataException(L.Text("Invalid file size in profile.","Tamanho inválido no perfil."));
             }
             return bytes;
         }
@@ -43,19 +43,20 @@ namespace POE2FilterAudioImage {
                     using(var json=new MemoryStream(ReadEntry(zip.GetEntry("profile.json"),1024*1024)))
                         rules=(List<Alert>)new DataContractJsonSerializer(typeof(List<Alert>)).ReadObject(json);
                     if(rules==null || rules.Count==0 || rules.Count>2000)
-                        throw new InvalidDataException("Perfil vazio ou com excesso de regras.");
+                        throw new InvalidDataException(L.Text("Profile is empty or contains too many rules.","Perfil vazio ou com excesso de regras."));
                     var sounds=new HashSet<string>(comparer);
                     foreach(var a in rules) {
-                        if(a==null || string.IsNullOrWhiteSpace(a.Sound)) throw new InvalidDataException("Regra inválida.");
+                        if(a==null || string.IsNullOrWhiteSpace(a.Sound)) throw new InvalidDataException(L.Text("Invalid rule.","Regra inválida."));
                         ValidateName(a.Media);
                         foreach(var part in a.Sound.Split('/','\\')) ValidateName(part);
                         string ext=Path.GetExtension(a.Sound).ToLowerInvariant();
                         if((ext!=".mp3" && ext!=".wav") || !sounds.Add(a.Sound) || !IsImage(a.Media) ||
                            a.Duration<=0 || a.Size<=0 || a.Sensitivity<0 || a.Sensitivity>100 ||
-                           a.Chance<0 || a.Chance>100 || a.FadeIn<0 || a.FadeOut<0 ||
+                           a.Opacity<0 || a.Opacity>100 || a.Chance<0 || a.Chance>100 || a.FadeIn<0 || a.FadeOut<0 ||
                            (long)a.FadeIn+a.FadeOut>a.Duration)
-                            throw new InvalidDataException("Regra inválida ou duplicada para "+a.Sound);
+                            throw new InvalidDataException(L.Text("Invalid or duplicate rule for ","Regra inválida ou duplicada para ")+a.Sound);
                         a.Chance=a.Chance ?? 100;
+                        a.Opacity=a.Opacity ?? 100;
                     }
                     if(!confirm(rules)) return new List<Alert>();
                     Directory.CreateDirectory(images);
@@ -64,13 +65,13 @@ namespace POE2FilterAudioImage {
                     foreach(var group in rules.GroupBy(a=>a.Media,comparer).ToList()) {
                         ZipArchiveEntry entry;
                         if(!entries.TryGetValue("images/"+group.Key,out entry))
-                            throw new InvalidDataException("Mídia ausente no perfil: "+group.Key);
+                            throw new InvalidDataException(L.Text("Missing profile media: ","Mídia ausente no perfil: ")+group.Key);
                         byte[] bytes=ReadEntry(entry,Math.Min(remaining,64*1024*1024));
                         remaining-=bytes.Length;
                         using(var stream=new MemoryStream(bytes))
                         using(var image=System.Drawing.Image.FromStream(stream,false,true)) {
                             if((long)image.Width*image.Height>64000000)
-                                throw new InvalidDataException("Imagem muito grande: "+group.Key);
+                                throw new InvalidDataException(L.Text("Image too large: ","Imagem muito grande: ")+group.Key);
                         }
                         string name=group.Key;
                         string target=Path.Combine(images,name);

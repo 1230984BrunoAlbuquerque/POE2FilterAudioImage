@@ -19,6 +19,12 @@ namespace POE2FilterAudioImage {
         internal int ActiveCount { get { return open.Count; } }
         public void CloseAll() { foreach(var w in open.ToArray()) w.Close(); }
 
+        internal static int FrameAt(int ms,int[] ends,bool loop) {
+            if(loop) ms%=ends[ends.Length-1];
+            int i=Array.BinarySearch(ends,ms+1);
+            return Math.Min(ends.Length-1,i<0 ? ~i : i);
+        }
+
         public void Show(Alert alert,string mediaPath) {
             var area=new Rect(0,0,SystemParameters.PrimaryScreenWidth,SystemParameters.PrimaryScreenHeight);
             double size=alert.Size;
@@ -55,17 +61,18 @@ namespace POE2FilterAudioImage {
                 int count=animated ? source.GetFrameCount(dimension) : 1;
                 byte[] delays=animated && Array.IndexOf(source.PropertyIdList,0x5100)>=0
                     ? source.GetPropertyItem(0x5100).Value : new byte[0];
-                int index=-1, next=0;
+                int index=-1;
+                var ends=new int[count];
+                for(int i=0;i<count;i++) {
+                    int delay=delays.Length>=4*(i+1) ? BitConverter.ToInt32(delays,i*4) : 0;
+                    ends[i]=checked((i==0 ? 0 : ends[i-1])+(delay>0 ? delay*10 : 100));
+                }
                 var clock=new Stopwatch();
                 Action render=delegate {
                     int ms=(int)clock.ElapsedMilliseconds;
                     if(ms>=alert.Duration) { window.Close(); return; }
                     int previous=index;
-                    while(index+1<count && ms>=next) {
-                        index++;
-                        int delay=delays.Length>=4*(index+1) ? BitConverter.ToInt32(delays,index*4) : 0;
-                        next+=delay>0 ? delay*10 : 100;
-                    }
+                    index=FrameAt(ms,ends,alert.Once);
                     if(index!=previous) {
                         if(animated) source.SelectActiveFrame(dimension,index);
                         using(var frame=new Drawing.Bitmap(source))
@@ -75,8 +82,7 @@ namespace POE2FilterAudioImage {
                             image.Source=BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
                         }
                     }
-                    window.Opacity=Math.Min(1,Math.Min(alert.FadeIn==0 ? 1 : (double)ms/alert.FadeIn,
-                        alert.FadeOut==0 ? 1 : (double)(alert.Duration-ms)/alert.FadeOut));
+                    window.Opacity=alert.OpacityAt(ms);
                 };
                 timer.Tick+=delegate {
                     try { render(); } catch(Exception) { window.Close(); }
@@ -90,4 +96,3 @@ namespace POE2FilterAudioImage {
         }
     }
 }
-

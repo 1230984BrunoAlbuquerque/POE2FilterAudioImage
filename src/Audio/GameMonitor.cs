@@ -27,12 +27,14 @@ namespace POE2FilterAudioImage {
             };
         }
         public void Add(Alert alert,string path) {
-            detector.Register(alert.Sound,Detector.Read(path),48000,alert.Sensitivity);
+            double seconds;
+            var samples=Detector.Read(path,out seconds);
+            detector.Register(alert.Sound,samples,48000,alert.Sensitivity,alert.Once ? seconds : 0);
         }
         public void Remove(string sound) { detector.Remove(sound); }
         public void Pause(bool value) {
             paused=value;
-            if(value) { timer.Stop(); Disconnect(); status("Pausado"); }
+            if(value) { timer.Stop(); Disconnect(); status(L.Text("Paused","Pausado")); }
             else { timer.Start(); Check(); }
         }
         void Disconnect() {
@@ -59,19 +61,18 @@ namespace POE2FilterAudioImage {
             int found=Locate();
             if(found==pid && session!=null && !failed) return;
             Disconnect();
-            if(found==0) { status("Aguardando PoE 2"); return; }
+            if(found==0) { status(L.Text("Waiting for PoE 2","Aguardando PoE 2")); return; }
             pid=found;
             failed=false;
             var audio=session=new GameAudio();
             audio.State+=message=>dispatcher.BeginInvoke(new Action(delegate {
                 if(session!=audio) return;
-                failed=message.StartsWith("Erro");
+                failed=message.StartsWith(L.Text("Audio error","Erro de áudio"));
                 status(message);
             }));
             audio.MonoSamples+=(samples,rate)=>{ if(session==audio) detector.Process(samples,rate); };
-            status("Conectando ao PoE 2…");
+            status(L.Text("Connecting to PoE 2…","Conectando ao PoE 2…"));
             audio.Start(pid);
         }
     }
 }
-

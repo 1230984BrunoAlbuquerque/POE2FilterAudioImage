@@ -7,7 +7,9 @@ namespace POE2FilterAudioImage {
     public sealed class LocalSettings {
         public string Filter, Category, Sound, Media;
         public int Duration, FadeIn, FadeOut, Size, Sensitivity;
-        public int? Chance;
+        public int? Chance, Opacity;
+        public bool Once;
+        public string Language;
         public bool Paused;
         public List<Alert> Alerts;
         public Dictionary<string,string> Paths;
@@ -23,7 +25,7 @@ namespace POE2FilterAudioImage {
                 var value=(LocalSettings)new DataContractJsonSerializer(typeof(LocalSettings)).ReadObject(file);
                 if(value==null || value.Alerts==null || value.Paths==null ||
                    value.Alerts.Exists(a=>a==null || string.IsNullOrEmpty(a.Sound) || string.IsNullOrEmpty(a.Media) || !value.Paths.ContainsKey(a.Sound)))
-                    throw new InvalidDataException("Configurações incompletas.");
+                    throw new InvalidDataException(L.Text("Incomplete settings.","Configurações incompletas."));
                 return value;
             }
         }
@@ -41,4 +43,3 @@ namespace POE2FilterAudioImage {
         }
     }
 }
-

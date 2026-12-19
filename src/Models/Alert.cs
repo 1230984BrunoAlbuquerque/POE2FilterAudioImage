@@ -1,10 +1,16 @@
+using System;
 namespace POE2FilterAudioImage {
     public class Alert {
         // Older profiles lack this field. Zero is an explicit choice.
-        public int? Chance = 100;
+        public int? Chance = 100, Opacity = 100;
+        public bool Once;
+        public double OpacityAt(int ms) {
+            double enter=FadeIn==0 ? 1 : (double)ms/FadeIn;
+            double exit=FadeOut==0 ? 1 : (double)(Duration-ms)/FadeOut;
+            return Math.Max(0,Math.Min(1,Math.Min(enter,exit)))*(Opacity ?? 100)/100.0;
+        }
         public bool ShouldShow(int roll) { return roll < (Chance ?? 100); }
         public string Sound, Media, Category;
         public int Duration = 3000, FadeIn = 200, FadeOut = 400, Size = 250, Sensitivity = 85, X, Y;
     }
 }
-
