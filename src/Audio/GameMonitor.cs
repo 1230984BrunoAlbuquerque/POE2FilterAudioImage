@@ -1,0 +1,77 @@
+using System;
+using System.Diagnostics;
+using System.Windows.Threading;
+
+namespace POE2FilterAudioImage {
+    public sealed class GameMonitor {
+        readonly Dispatcher dispatcher=Dispatcher.CurrentDispatcher;
+        readonly DispatcherTimer timer=new DispatcherTimer { Interval=TimeSpan.FromSeconds(2) };
+        readonly Detector detector=new Detector();
+        readonly Action<string> status;
+        readonly Action<string,double> detected;
+        volatile GameAudio session;
+        internal Func<int> Locate=FindGame;
+
+        internal int ConnectedPid { get { return pid; } }
+        int pid;
+        bool paused, failed;
+
+        public GameMonitor(Action<string> state,Action<string,double> match) {
+            status=state; detected=match;
+            timer.Tick+=delegate { Check(); };
+            detector.Match+=(name,score)=>{
+                var current=session;
+                dispatcher.BeginInvoke(new Action(delegate {
+                    if(current!=null && current==session && !paused) detected(name,score);
+                }));
+            };
+        }
+        public void Add(Alert alert,string path) {
+            detector.Register(alert.Sound,Detector.Read(path),48000,alert.Sensitivity);
+        }
+        public void Remove(string sound) { detector.Remove(sound); }
+        public void Pause(bool value) {
+            paused=value;
+            if(value) { timer.Stop(); Disconnect(); status("Pausado"); }
+            else { timer.Start(); Check(); }
+        }
+        void Disconnect() {
+            if(session!=null) session.Stop();
+            session=null;
+            pid=0;
+            detector.Reset();
+        }
+        static int FindGame() {
+            foreach(var name in new[]{"PathOfExileSteam","PathOfExile","PathOfExile_x64Steam","PathOfExile_x64",
+                "PathOfExile2","PathOfExile2Steam","PathOfExileEpic","PathOfExileEGS"}) {
+                foreach(var process in Process.GetProcessesByName(name)) using(process) {
+                    try {
+                        if(process.MainWindowTitle.IndexOf("Path of Exile 2",StringComparison.OrdinalIgnoreCase)>=0 ||
+                           process.MainModule.FileName.IndexOf("Path of Exile 2",StringComparison.OrdinalIgnoreCase)>=0 ||
+                           name.StartsWith("PathOfExile2")) return process.Id;
+                    } catch(System.ComponentModel.Win32Exception) {} catch(InvalidOperationException) {}
+                }
+            }
+            return 0;
+        }
+        internal void Check() {
+            if(paused) return;
+            int found=Locate();
+            if(found==pid && session!=null && !failed) return;
+            Disconnect();
+            if(found==0) { status("Aguardando PoE 2"); return; }
+            pid=found;
+            failed=false;
+            var audio=session=new GameAudio();
+            audio.State+=message=>dispatcher.BeginInvoke(new Action(delegate {
+                if(session!=audio) return;
+                failed=message.StartsWith("Erro");
+                status(message);
+            }));
+            audio.MonoSamples+=(samples,rate)=>{ if(session==audio) detector.Process(samples,rate); };
+            status("Conectando ao PoE 2…");
+            audio.Start(pid);
+        }
+    }
+}
+

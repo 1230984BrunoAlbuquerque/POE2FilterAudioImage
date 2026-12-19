@@ -1,0 +1,35 @@
+# Compilação
+bin/
+obj/
+*.exe
+*.pdb
+
+# Dependências temporárias
+vendor/NAudio/
+naudio.zip
+
+# Mídias pessoais
+Images/*
+!Images/.gitkeep
+*.mp3
+*.wav
+*.ogg
+
+# Configurações pessoais
+*.poeprofile
+*.filter
+settings.json
+settings.json.bak
+settings.json.*.tmp
+*.log
+
+# Protótipo antigo
+legacy/
+
+# IDE e ambiente
+.vs/
+.vscode/
+*.user
+*.suo
+.env
+.env.*
