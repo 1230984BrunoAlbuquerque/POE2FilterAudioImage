@@ -42,6 +42,7 @@ namespace POE2FilterAudioImage {
             panel.Children.Add(button);
         }
 
+        internal Action<string,Func<List<Alert>,bool>> ImportProfile;
         public MainWindow() : this(null) {}
         internal MainWindow(string imageFolder) {
             if(imageFolder!=null) images=imageFolder;
@@ -267,6 +268,47 @@ namespace POE2FilterAudioImage {
                 save();
                 status.Text="Alerta removido.";
             });
+            ImportProfile=(file,confirm)=>{
+                var selectedFilter=filters.SelectedItem as string;
+                string folder=selectedFilter==null ? Filters.Folder : Path.GetDirectoryName(selectedFilter);
+                var imported=Profiles.Import(file,images,confirm);
+                if(imported.Count==0) return;
+                foreach(var alert in imported) {
+                    var existing=alerts.Find(a=>string.Equals(a.Sound,alert.Sound,StringComparison.OrdinalIgnoreCase));
+                    if(existing!=null) {
+                        monitor.Remove(existing.Sound);
+                        paths.Remove(existing.Sound);
+                        alerts.Remove(existing);
+                    }
+                    var local=sounds.Items.Cast<Rule>().FirstOrDefault(r=>r.Sound==alert.Sound);
+                    if(local!=null && !sounds.Items.Cast<Rule>().Any(r=>r.Sound==alert.Sound && r.Category==alert.Category))
+                        alert.Category=local.Category;
+                    var audio=Path.Combine(folder,alert.Sound);
+                    if(!File.Exists(audio) && File.Exists(Path.Combine(Filters.Folder,alert.Sound)))
+                        audio=Path.Combine(Filters.Folder,alert.Sound);
+                    paths[alert.Sound]=audio;
+                    alerts.Add(alert);
+                }
+                showList();
+                refresh();
+                saved.SelectedIndex=alerts.Count-imported.Count;
+                save();
+                status.Text=imported.Count+" alerta(s) importado(s).";
+                if(summary.Text.Contains("Alerta suspenso"))
+                    status.Text+=" Confira os arquivos indicados em Atualizar áudios e imagens.";
+            };
+            ButtonFor("Importar perfil…",delegate {
+                var dlg=new OpenFileDialog { Filter="Perfil|*.poeprofile", DefaultExt=".poeprofile" };
+                if(dlg.ShowDialog()!=true) return;
+                try {
+                    ImportProfile(dlg.FileName,rules=>{
+                        int conflicts=rules.Count(r=>alerts.Any(a=>string.Equals(a.Sound,r.Sound,StringComparison.OrdinalIgnoreCase)));
+                        if(conflicts==0) return true;
+                        return MessageBox.Show(this,string.Format("O perfil contém {0} alertas. Substituir os {1} alertas com o mesmo som e manter os demais?",rules.Count,conflicts),
+                            "Importar perfil",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
+                    });
+                } catch(Exception e) { status.Text="Falha ao importar o perfil: "+e.Message; }
+            });
             ButtonFor("Exportar perfil…",delegate {
                 if (alerts.Count==0) { status.Text="Adicione um alerta primeiro."; return; }
                 var dlg=new SaveFileDialog { Filter="Perfil|*.poeprofile", DefaultExt=".poeprofile", OverwritePrompt=false };
@@ -354,10 +396,3 @@ namespace POE2FilterAudioImage {
         [STAThread] public static void Main() { new Application().Run(new MainWindow()); }
     }
 }
-
-
-
-
-
-
-

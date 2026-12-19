@@ -16,7 +16,15 @@ O detector compara um trecho de até 180 ms no início audível dos primeiros do
 
 Cada som tem uma única mídia mesmo que apareça em várias categorias. A leitura cobre blocos Show com BaseType entre aspas antes de CustomAlertSound ou CustomAlertSoundOptional. GIFs usam um ciclo, com 100 ms por quadro sem tempo positivo e fades proporcionais quando necessário. Os alertas ocupam o centro do monitor principal e posições laterais quando há espaço.
 
-O aplicativo salva automaticamente os alertas, o filtro, a seleção atual, os controles e a pausa em %LOCALAPPDATA%\POE2FilterAudioImage\settings.json. A versão anterior fica em settings.json.bak. Para aplicar alterações ao alerta ativo, clique em Adicionar ou atualizar alerta. Ao reabrir, alertas com arquivos ausentes ficam suspensos até restaurar os arquivos e clicar em Atualizar áudios e imagens. O arquivo .poeprofile exportado inclui JSON e mídias visuais. A importação de perfis exportados ainda está pendente.
+O aplicativo salva automaticamente os alertas, o filtro, a seleção atual, os controles e a pausa em %LOCALAPPDATA%\POE2FilterAudioImage\settings.json. A versão anterior fica em settings.json.bak. Para aplicar alterações ao alerta ativo, clique em Adicionar ou atualizar alerta. Ao reabrir, alertas com arquivos ausentes ficam suspensos até restaurar os arquivos e clicar em Atualizar áudios e imagens. O arquivo .poeprofile exportado inclui JSON e mídias visuais. Os filtros e sons ficam fora do pacote.
+
+## Importar perfil
+
+Selecione o filtro local, clique em **Importar perfil…** e abra o arquivo .poeprofile diretamente. As regras novas são adicionadas às atuais. Se houver sons em comum, confirme a substituição ou cancele a importação inteira. Imagens idênticas com o mesmo nome são reutilizadas. Imagens diferentes recebem um sufixo numérico.
+
+O app procura os áudios na pasta do filtro selecionado e na pasta padrão do PoE 2. Quando faltar um áudio, restaure o arquivo no caminho indicado e clique em **Atualizar áudios e imagens**. Os demais alertas continuam disponíveis.
+
+O importador aceita até 2.000 regras, 1 MiB de JSON, 64 MiB por mídia e 256 MiB de mídias descompactadas no total.
 
 ## Desenvolvimento
 

@@ -32,6 +32,35 @@ class Tests {
             using(var zip=ZipFile.OpenRead(path))
                 if(zip.Entries.Count!=2 || zip.GetEntry("profile.json")==null || zip.GetEntry("images/test.gif")==null)
                     throw new Exception("profile");
+            var dest=Directory.CreateDirectory(Path.Combine(dir,"recipient")).FullName;
+            File.WriteAllText(Path.Combine(dest,"test.gif"),"local");
+            var recipient=new MainWindow(dest);
+            recipient.ImportProfile(path,entries=>true);
+            var received=LocalSettings.Load(dest);
+            if(received.Alerts.Count!=1 || received.Alerts[0].Media!="test (2).gif" ||
+               received.Alerts[0].Duration!=400 || File.ReadAllText(Path.Combine(dest,"test.gif"))!="local")
+                throw new Exception("import media collision");
+            recipient.ImportProfile(path,entries=>false);
+            recipient.ImportProfile(path,entries=>true);
+            recipient.Close();
+            if(Directory.GetFiles(dest,"*.gif").Length!=2 || LocalSettings.Load(dest).Alerts.Count!=1)
+                throw new Exception("duplicate import");
+            var reopened=new MainWindow(dest);
+            reopened.Close();
+            var invalid=Path.Combine(dir,"bad.poeprofile");
+            Profiles.Export(invalid,new List<Alert>{new Alert{Sound="../bad.wav",Media="test.gif"}},dir);
+            try { Profiles.Import(invalid,dest,entries=>true); throw new Exception("unsafe path"); }
+            catch(InvalidDataException) {}
+            var partial=Path.Combine(dir,"partial.poeprofile");
+            using(var zip=ZipFile.Open(partial,ZipArchiveMode.Create)) {
+                using(var output=zip.CreateEntry("profile.json").Open())
+                    new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(List<Alert>)).WriteObject(output,
+                        new List<Alert>{new Alert{Sound="a.wav",Media="first.gif"},new Alert{Sound="b.wav",Media="absent.gif"}});
+                zip.CreateEntryFromFile(gif,"images/first.gif");
+            }
+            try { Profiles.Import(partial,dest,entries=>true); throw new Exception("incomplete profile"); }
+            catch(InvalidDataException) {}
+            if(File.Exists(Path.Combine(dest,"first.gif"))) throw new Exception("import rollback");
             string state="";
             var monitor=new GameMonitor(s=>state=s,(name,score)=>{});
             int simulated=0;
@@ -122,8 +151,16 @@ class Tests {
                 button=>button.Content.ToString().Contains("Atualizar áudios")).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             if(System.Linq.Enumerable.Any(System.Linq.Enumerable.OfType<System.Windows.Controls.TextBlock>(missingView.Children),
                 label=>label.Text.Contains("Alerta suspenso"))) throw new Exception("reconnect sound");
+            var replacement=Path.Combine(dir,"replace.poeprofile");
+            Profiles.Export(replacement,new List<Alert>{new Alert { Sound="other.wav",Category="Gems",Media="test.gif",Chance=13,Size=830,Sensitivity=69 }},dir);
+            missing.ImportProfile(replacement,entries=>false);
+            if(LocalSettings.Load(dir).Alerts[0].Chance!=37) throw new Exception("cancel import");
+            missing.ImportProfile(replacement,entries=>true);
             missing.Close();
-            Console.WriteLine("OK: categories + profile + WPF + GIF timing + monitor lifecycle + refresh + autosave + chance + 5120px");
+            var restoredRule=LocalSettings.Load(dir).Alerts[0];
+            if(restoredRule.Chance!=13 || restoredRule.Size!=830 || restoredRule.Sensitivity!=69)
+                throw new Exception("imported settings");
+            Console.WriteLine("OK: categories + profile import/export + WPF + GIF timing + monitor lifecycle + refresh + autosave + chance + 5120px");
             foreach (var input in Environment.GetCommandLineArgs()) {
                 if (input.EndsWith(".gif")) {
                     int ms=GifTiming.Cycle(input);
@@ -163,16 +200,3 @@ class Tests {
         } finally { Directory.Delete(dir,true); }
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-

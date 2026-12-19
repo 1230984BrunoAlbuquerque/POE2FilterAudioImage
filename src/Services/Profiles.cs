@@ -10,6 +10,93 @@ namespace POE2FilterAudioImage {
         public static bool IsImage(string name) {
             return new[]{".gif",".png",".jpg",".jpeg"}.Contains(Path.GetExtension(name).ToLowerInvariant());
         }
+        static void ValidateName(string name) {
+            if(string.IsNullOrWhiteSpace(name) || name.IndexOfAny(Path.GetInvalidFileNameChars())>=0 ||
+               name.EndsWith(".") || name!=name.Trim() ||
+               System.Text.RegularExpressions.Regex.IsMatch(name,@"^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])\s*(\.|$)",
+                   System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                throw new InvalidDataException("Nome de arquivo inválido no perfil.");
+        }
+
+        static byte[] ReadEntry(ZipArchiveEntry entry,int limit) {
+            if(entry==null || entry.Length<=0 || entry.Length>limit)
+                throw new InvalidDataException("Arquivo ausente, vazio ou grande demais no perfil.");
+            var bytes=new byte[(int)entry.Length];
+            using(var input=entry.Open()) {
+                int pos=0;
+                while(pos<bytes.Length) {
+                    int n=input.Read(bytes,pos,bytes.Length-pos);
+                    if(n==0) throw new InvalidDataException("Arquivo incompleto no perfil.");
+                    pos+=n;
+                }
+                if(input.ReadByte()!=-1) throw new InvalidDataException("Tamanho inválido no perfil.");
+            }
+            return bytes;
+        }
+
+        public static List<Alert> Import(string path,string images,Func<List<Alert>,bool> confirm) {
+            var created=new List<string>();
+            var comparer=StringComparer.OrdinalIgnoreCase;
+            try {
+                using(var zip=ZipFile.OpenRead(path)) {
+                    List<Alert> rules;
+                    using(var json=new MemoryStream(ReadEntry(zip.GetEntry("profile.json"),1024*1024)))
+                        rules=(List<Alert>)new DataContractJsonSerializer(typeof(List<Alert>)).ReadObject(json);
+                    if(rules==null || rules.Count==0 || rules.Count>2000)
+                        throw new InvalidDataException("Perfil vazio ou com excesso de regras.");
+                    var sounds=new HashSet<string>(comparer);
+                    foreach(var a in rules) {
+                        if(a==null || string.IsNullOrWhiteSpace(a.Sound)) throw new InvalidDataException("Regra inválida.");
+                        ValidateName(a.Media);
+                        foreach(var part in a.Sound.Split('/','\\')) ValidateName(part);
+                        string ext=Path.GetExtension(a.Sound).ToLowerInvariant();
+                        if((ext!=".mp3" && ext!=".wav") || !sounds.Add(a.Sound) || !IsImage(a.Media) ||
+                           a.Duration<=0 || a.Size<=0 || a.Sensitivity<0 || a.Sensitivity>100 ||
+                           a.Chance<0 || a.Chance>100 || a.FadeIn<0 || a.FadeOut<0 ||
+                           (long)a.FadeIn+a.FadeOut>a.Duration)
+                            throw new InvalidDataException("Regra inválida ou duplicada para "+a.Sound);
+                        a.Chance=a.Chance ?? 100;
+                    }
+                    if(!confirm(rules)) return new List<Alert>();
+                    Directory.CreateDirectory(images);
+                    int remaining=256*1024*1024;
+                    var entries=zip.Entries.ToDictionary(e=>e.FullName,comparer);
+                    foreach(var group in rules.GroupBy(a=>a.Media,comparer).ToList()) {
+                        ZipArchiveEntry entry;
+                        if(!entries.TryGetValue("images/"+group.Key,out entry))
+                            throw new InvalidDataException("Mídia ausente no perfil: "+group.Key);
+                        byte[] bytes=ReadEntry(entry,Math.Min(remaining,64*1024*1024));
+                        remaining-=bytes.Length;
+                        using(var stream=new MemoryStream(bytes))
+                        using(var image=System.Drawing.Image.FromStream(stream,false,true)) {
+                            if((long)image.Width*image.Height>64000000)
+                                throw new InvalidDataException("Imagem muito grande: "+group.Key);
+                        }
+                        string name=group.Key;
+                        string target=Path.Combine(images,name);
+                        for(int i=2;File.Exists(target);i++) {
+                            var file=new FileInfo(target);
+                            if((file.Attributes & FileAttributes.ReparsePoint)==0 && file.Length==bytes.Length &&
+                                File.ReadAllBytes(target).SequenceEqual(bytes)) break;
+                            name=Path.GetFileNameWithoutExtension(group.Key)+" ("+i+")"+Path.GetExtension(group.Key);
+                            target=Path.Combine(images,name);
+                        }
+                        if(!File.Exists(target)) {
+                            using(var output=new FileStream(target,FileMode.CreateNew,FileAccess.Write)) {
+                                created.Add(target);
+                                output.Write(bytes,0,bytes.Length);
+                            }
+                        }
+                        foreach(var a in group) a.Media=name;
+                    }
+                    return rules;
+                }
+            } catch {
+                foreach(var file in created) File.Delete(file);
+                throw;
+            }
+        }
+
         public static void Export(string path, List<Alert> alerts, string images) {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Create)) {
                 using (var data = zip.CreateEntry("profile.json").Open())
