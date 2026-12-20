@@ -185,7 +185,7 @@ namespace POE2FilterAudioImage {
                 saved.Items.Clear();
                 foreach(var a in alerts) saved.Items.Add(new TextBlock { Text=describe(a) });
             };
-            Title="POE2FilterAudioImage";
+            Title="POE2FilterAudioImage · Legacy";
             Width=780; Height=830; MinWidth=500;
             FontFamily=new System.Windows.Media.FontFamily("Segoe UI");
             FontSize=14;
@@ -737,11 +737,7 @@ namespace POE2FilterAudioImage {
         }
 
         [STAThread] public static int Main() {
-            return SingleInstance.Run(()=>new Application().Run(new MainWindow()),ShowBusy);
-        }
-        internal static void ShowBusy(bool pt) {
-            MessageBox.Show(pt?"Feche a outra versão antes de abrir esta janela.":"Close the running version before opening this window.",
-                "POE2FilterAudioImage",MessageBoxButton.OK,MessageBoxImage.Information);
+            return DesktopStartup.Run(()=>new MainWindow());
         }
     }
 }

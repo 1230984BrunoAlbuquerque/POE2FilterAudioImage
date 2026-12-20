@@ -105,7 +105,7 @@ class Tests {
             if(monitor.ConnectedPid!=simulated) throw new Exception("reconnect");
             monitor.Pause(true);
             var window = new MainWindow(dir);
-            if (window.Title!="POE2FilterAudioImage") throw new Exception("title");
+            if (window.Title!="POE2FilterAudioImage · Legacy") throw new Exception("title");
             var panel=(System.Windows.Controls.StackPanel)((System.Windows.Controls.ScrollViewer)window.Content).Content;
             var duration=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.Slider>(panel.Children));
             var grid=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.Primitives.UniformGrid>(panel.Children));

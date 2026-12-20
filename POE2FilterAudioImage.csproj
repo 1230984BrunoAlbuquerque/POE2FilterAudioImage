@@ -2,6 +2,9 @@
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <OutputType>WinExe</OutputType>
+    <StartupObject>POE2FilterAudioImage.Desktop.EditorWindow</StartupObject>
+    <StartupObject Condition="'$(Legacy)' == 'true'">POE2FilterAudioImage.MainWindow</StartupObject>
+    <AssemblyName Condition="'$(Legacy)' == 'true'">POE2FilterAudioImage.Legacy</AssemblyName>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>icon/DoryaniIcon.ico</ApplicationIcon>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -13,6 +16,9 @@
     <EmbeddedResource Include="src/Frontend/Views/*.xaml">
       <LogicalName>POE2FilterAudioImage.Frontend.Views.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
+    <Page Remove="src/Frontend/Desktop/*.xaml" />
+    <EmbeddedResource Include="src/Frontend/Desktop/*.xaml" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="icon/DoryaniIcon.png" LogicalName="Doryani.png" />
     <Compile Include="src/**/*.cs" />
   </ItemGroup>
 </Project>

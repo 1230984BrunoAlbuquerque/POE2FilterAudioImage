@@ -11,7 +11,7 @@ $refs = $coreRefs + "/r:$fx\WPF\PresentationFramework.dll"
 $common = @('/nologo','/optimize+','/r:bin/NAudio.dll','/r:System.Drawing.dll','/codepage:65001',
     '/r:System.Xaml.dll','/r:System.Runtime.Serialization.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll')
 $core = (Get-ChildItem src/Shared,src/Backend -Recurse -Filter *.cs).FullName
-# Check the backend without any frontend sources. The release still ships one app executable.
+# Check the backend without any frontend sources.
 New-Item -ItemType Directory -Force obj | Out-Null
 & "$fx/csc.exe" @common @coreRefs /target:library /out:obj/CoreCheck.dll @core
 if ($LASTEXITCODE) { throw 'Backend isolation check failed' }
@@ -19,12 +19,20 @@ $files = $core + (Get-ChildItem src/Frontend -Recurse -Filter *.cs).FullName
 $views = Get-ChildItem src/Frontend/Views -Filter *.xaml | ForEach-Object {
     "/resource:$($_.FullName),POE2FilterAudioImage.Frontend.Views.$($_.Name)"
 }
-foreach ($target in 'POE2FilterAudioImage','Tests') {
-    [string[]]$options = if ($target -eq 'Tests') { '/target:exe','/main:Tests','tests\Tests.cs' } else { '/target:winexe','/win32icon:icon/DoryaniIcon.ico' }
-    & "$fx\csc.exe" @common @views @refs "/out:bin\$target.exe" @options @files
-    if ($LASTEXITCODE) { throw "Erro ao compilar $target" }
+$views = @($views) + @('/resource:icon/DoryaniIcon.png,Doryani.png')
+$views += Get-ChildItem src/Frontend/Desktop/*.xaml | ForEach-Object { "/resource:$($_.FullName),$($_.Name)" }
+$targets = [ordered]@{
+    'POE2FilterAudioImage' = 'POE2FilterAudioImage.Desktop.EditorWindow'
+    'POE2FilterAudioImage.Legacy' = 'POE2FilterAudioImage.MainWindow'
+    'Tests' = 'Tests'
 }
-& .\bin\Tests.exe
-if ($LASTEXITCODE) { throw 'Testes falharam' }
-
-
+foreach ($target in $targets.Keys) {
+    [string[]]$options = if ($target -eq 'Tests') { '/target:exe','tests\Tests.cs' } else { '/target:winexe','/win32icon:icon/DoryaniIcon.ico' }
+    & "$fx/csc.exe" @common @views @refs "/main:$($targets[$target])" "/out:bin/$target.exe" @options @files
+    if ($LASTEXITCODE) { throw "Build failed for $target" }
+}
+& ./bin/Tests.exe
+if ($LASTEXITCODE) { throw 'Tests failed' }
+& ./bin/POE2FilterAudioImage.exe --check | Out-Null
+if ($LASTEXITCODE) { throw 'Editor checks failed. See obj/preview-result.txt' }
+Get-Content obj/preview-result.txt

@@ -1,0 +1,70 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#09090A" TextElement.FontFamily="Palatino Linotype" TextElement.FontSize="16" TextElement.Foreground="#DAC699" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+ <Grid.Resources>
+  <LinearGradientBrush x:Key="Brass" StartPoint="0,0" EndPoint="1,0">
+   <GradientStop Color="#705133"/><GradientStop Color="#E4C27B" Offset=".15"/><GradientStop Color="#7F633B" Offset=".37"/><GradientStop Color="#F9D990" Offset=".52"/><GradientStop Color="#715429" Offset=".7"/><GradientStop Color="#B09A64" Offset=".92"/><GradientStop Color="#594326" Offset="1"/>
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="Iron" StartPoint="0,0" EndPoint="0,1">
+   <GradientStop Color="#1C1916"/><GradientStop Color="#0E0D0D" Offset=".4"/><GradientStop Color="#151311" Offset=".94"/><GradientStop Color="#2E271B" Offset="1"/>
+  </LinearGradientBrush>
+ </Grid.Resources>
+ <Grid.ColumnDefinitions><ColumnDefinition Width="614"/><ColumnDefinition/></Grid.ColumnDefinitions>
+ <Border BorderBrush="{StaticResource Brass}" BorderThickness="1" Margin="2" Padding="4" Background="#13110F">
+  <Grid Background="#0C0D0E">
+   <Grid.RowDefinitions><RowDefinition Height="130"/><RowDefinition Height="37"/><RowDefinition/><RowDefinition Height="58"/><RowDefinition Height="24"/></Grid.RowDefinitions>
+   <Grid x:Name="Header" Background="{StaticResource Iron}" ClipToBounds="True">
+    <Rectangle Fill="{DynamicResource Grain}" Opacity=".13"/>
+    <Border BorderBrush="{StaticResource Brass}" BorderThickness="0,1" Margin="26,50,26,74" Opacity=".55"/>
+    <Ellipse Width="96" Height="96" VerticalAlignment="Top" Margin="0,5,0,0" Stroke="{StaticResource Brass}" Fill="#100F0D"/>
+    <Image Source="{DynamicResource Doryani}" Height="79" VerticalAlignment="Top" Margin="0,14,0,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+    <Canvas HorizontalAlignment="Center" Width="400" Height="45" VerticalAlignment="Bottom" Margin="0,0,0,3">
+     <Path Stroke="{StaticResource Brass}" StrokeThickness="2" Fill="#23190C" Data="M0,23 Q17,20 20,3 L380,3 Q384,20 400,23 Q384,26 380,42 L20,42 Q17,26 0,23Z"/>
+     <Path Stroke="#FFF1AA" Data="M17,23 Q28,17 29,7 L371,7 Q372,17 383,23 Q372,29 371,38 L29,38 Q28,29 17,23Z">
+      <Path.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#90642F"/><GradientStop Color="#E3C47C" Offset=".16"/><GradientStop Color="#FFF0BC" Offset=".5"/><GradientStop Color="#D2AA5A" Offset=".9"/><GradientStop Color="#956933" Offset="1"/></LinearGradientBrush></Path.Fill>
+     </Path>
+     <Rectangle Canvas.Top="7" Canvas.Left="30" Width="340" Height="31" Fill="{DynamicResource Grain}" Opacity=".38"/>
+     <Path Stroke="#5B3D12" Fill="#987338" Data="M10,23 C26,25 38,0 51,12 C61,22 41,25 45,15 Q39,16 41,23 Q39,30 45,31 C41,21 61,24 51,34 C38,46 26,21 10,23 Z M390,23 C374,25 362,0 349,12 C339,22 359,25 355,15 Q361,16 359,23 Q361,30 355,31 C359,21 339,24 349,34 C362,46 374,21 390,23Z"/>
+     <TextBlock Width="400" Canvas.Top="7" TextAlignment="Center" FontWeight="SemiBold" FontSize="23" Foreground="#191204" Typography.Capitals="SmallCaps" Text="POE2 Filter Audio Image"/>
+    </Canvas>
+    <Border BorderBrush="{StaticResource Brass}" BorderThickness="0,0,0,1"/>
+   </Grid>
+   <UniformGrid x:Name="Tabs" Grid.Row="1" Columns="4" TextElement.FontWeight="SemiBold"/>
+   <Border Grid.Row="2" BorderBrush="#604E31" BorderThickness="1" Background="#0B0C0D">
+    <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="10,4,10,14"/>
+   </Border>
+   <Border Grid.Row="3" Background="{StaticResource Iron}"><UniformGrid x:Name="Actions" Columns="3" Margin="5,0"/></Border>
+   <TextBlock x:Name="Status" Grid.Row="4" Margin="12,1" TextAlignment="Center" FontFamily="Segoe UI" Foreground="#CBB990" FontSize="12"/>
+  </Grid>
+ </Border>
+ <Border Grid.Column="1" BorderBrush="#574529" BorderThickness="1" Margin="0,2,2,2">
+  <Grid>
+   <Grid.RowDefinitions><RowDefinition Height="61"/><RowDefinition Height="48"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+   <Grid x:Name="ResultsHeader" Background="{StaticResource Iron}">
+    <TextBlock x:Name="ResultsTitle" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#DFC06E" FontSize="25" Typography.Capitals="SmallCaps" FontWeight="SemiBold"/>
+    <Border x:Name="Exit" CornerRadius="17" Width="34" Height="34" BorderBrush="{StaticResource Brass}" BorderThickness="2" HorizontalAlignment="Right" Margin="0,0,16,0" Cursor="Hand">
+     <Border.Background><RadialGradientBrush><GradientStop Color="#843417"/><GradientStop Offset="1" Color="#2B0D09"/></RadialGradientBrush></Border.Background>
+     <Path Data="M0,0 L13,13 M13,0 L0,13" Stroke="#FAD894" StrokeThickness="2" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <Button x:Name="Minimize" HorizontalAlignment="Right" Margin="0,0,60,0" Width="34" Height="32" Content="−" FontSize="20"/>
+    <Border VerticalAlignment="Bottom" Height="1" Background="{StaticResource Brass}"/>
+   </Grid>
+   <Border Grid.Row="1" Background="#161513" BorderBrush="#493B25" BorderThickness="0,0,0,1" Padding="12,6">
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+     <Border BorderBrush="#796441" BorderThickness="1" Background="#0C0C0D" CornerRadius="3">
+      <Grid>
+       <Path Data="M9,14 A6,6 0 1 1 10,14 M6,13 L0,19" Stroke="#B8AA7E" StrokeThickness="2" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="11,0"/>
+       <TextBlock x:Name="SearchHint" VerticalAlignment="Center" Margin="40,0,0,0" Foreground="#AA9F85" FontStyle="Italic"/>
+       <TextBox x:Name="Query" Background="Transparent" BorderThickness="0" Margin="33,0,1,0"/>
+      </Grid>
+     </Border>
+     <TextBlock Grid.Column="1" x:Name="Count" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#B4A78C" Typography.Capitals="SmallCaps"/>
+    </Grid>
+   </Border>
+   <Grid Grid.Row="2" x:Name="Inspector"/>
+   <ScrollViewer Grid.Row="3" x:Name="Results" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel x:Name="Library"/>
+   </ScrollViewer>
+  </Grid>
+ </Border>
+ <Border Grid.ColumnSpan="2" IsHitTestVisible="False" Background="{DynamicResource Grain}" Opacity=".07"/>
+</Grid>

@@ -6,16 +6,18 @@ The app uses WASAPI process loopback to capture audio from the game and its chil
 
 ## Getting started
 
+Launch **POE2FilterAudioImage.exe** for the tabbed editor or **POE2FilterAudioImage.Legacy.exe** for the previous interface. Both use the same settings. Opening either executable again requests activation of the running window. Close it before switching editors.
+
 1. Extract the release ZIP and keep `ffmpeg.exe` and `NAudio.dll` next to `POE2FilterAudioImage.exe`. Place your visual media in the `Images` folder.
 2. Launch the app and select the same local loot filter you use in the game. The app looks in `Documents\My Games\Path of Exile 2` by default.
-3. Under **Category / sound**, choose a filter section and audio file. Review the associated items, then select a media file.
-4. Click **Preview overlay** to check the visual effect. Click **Add or update alert** to register the sound with the detector.
+3. Open **Alerts → Add Alert**. Under **Category / sound**, choose a filter section and audio file. Review the associated items, then select a media file.
+4. Click **Preview** to check the visual effect. Click **Create Alert** to register the sound with the detector.
 5. Run Path of Exile 2 in borderless windowed mode on your primary monitor. Look for **Monitoring** followed by the game's process ID (PID).
 6. Trigger the configured sound in the game. The detection history shows the time, sound, and similarity to the reference audio.
 
 The app reconnects automatically when the game restarts. If you click **Pause monitoring**, capture stays paused until you click **Resume monitoring**.
 
-The interface defaults to English. To switch to Brazilian Portuguese, select **Português (BR)** under **Language**. The window reopens in the selected language and remembers your preference.
+The interface defaults to English. To switch to Brazilian Portuguese, select **Português (BR)** under **Language**. The app remembers your preference.
 
 ## Media, search and sizing
 
@@ -29,7 +31,7 @@ The Images folder accepts PNG, JPEG, BMP, GIF, static or animated WebP, MP4, MOV
 
 ## Alert settings
 
-Click a saved alert in the list to load its settings. Changes to the image and controls are applied and saved automatically. Click **Done editing** to leave edit mode or select another alert. Each sound has one associated media file, even if it appears in multiple filter categories.
+Click a saved alert in the list to load its settings. Changes to the image and controls are applied and saved automatically. Select another alert to switch rules. Each sound has one associated media file, even if it appears in multiple filter categories.
 
 - **Show once per sound** lets you set the display duration. The GIF loops in the same window and fades in and out only once. After a match, the detector ignores that sound for the full length of the audio file, even if another item triggers it. Other sounds remain active.
 - **Duration** is automatic for GIFs when **Show once per sound** is off. The app plays one cycle, uses 100 ms for frames with missing or zero delays, and shortens the fades proportionally if needed.
@@ -67,20 +69,28 @@ The filter parser supports `Show` blocks with quoted `BaseType` values before `C
 
 Run `./setup-media.ps1` once to download and verify the Windows x64 LGPL build of FFmpeg. The script also accepts a verified ZIP via `-Archive`. Keep `ffmpeg.exe`, `FFmpeg-LICENSE.txt` and `FFmpeg-NOTICE.txt` together in the output folder. Before redistribution, review the [FFmpeg licensing guidance](https://ffmpeg.org/legal.html) and provide the corresponding sources and build instructions.
 
-The app uses WPF. Run `./build.ps1` from the repository root in PowerShell on Windows with the 64-bit .NET Framework 4.x compiler. The script builds `bin/POE2FilterAudioImage.exe`, copies NAudio 1.10.0 and its license, and runs the basic tests. The alternative .NET 10 SDK project has not been validated on the development machine.
+The app uses WPF. Run `./build.ps1` from the repository root in PowerShell on Windows with the 64-bit .NET Framework 4.x compiler. The script builds both executables in `bin`, copies NAudio 1.10.0 and its license, and runs the basic tests. The alternative .NET 10 SDK project has not been validated on the development machine.
 
 - Run `./probe.ps1` to test process isolation. It plays two brief, low-volume signals from separate processes.
 - Pass MP3 or WAV paths to `bin/Tests.exe` to test individual sounds mixed with synthetic noise. Pass a GIF path to preview the overlay.
 
 ### Source layout
 
-- `src/Frontend/Legacy` contains the current startup window and editor. The in-game overlay lives in `src/Frontend/Overlay`.
-- `src/Frontend/Views` and `ViewModels` contain the blank MVVM skeleton. The app still starts with the existing window.
+- `src/Frontend/Legacy` contains the previous window and editor. The in-game overlay lives in `src/Frontend/Overlay`.
+- `src/Frontend/Views` and `ViewModels` contain the blank MVVM skeleton. The main window, styles and alert library live in `src/Frontend/Desktop`.
 - `src/Backend` handles audio capture, detection, filter parsing, media decoding and storage. It uses Windows dispatcher and imaging APIs.
 - `src/Shared` contains models, interfaces and language helpers.
 
-The build checks that Backend and Shared compile together without Frontend or PresentationFramework. The check produces `obj/CoreCheck.dll` for development only. The app ships as before.
+The build checks that Backend and Shared compile together without Frontend or PresentationFramework. The check produces `obj/CoreCheck.dll` for development only.
 
 To add a view, pair a plain WPF `UserControl` in `Views/ExampleView.xaml` with an `ExampleViewModel` derived from `ViewModelBase`. The build embeds the XAML as a resource. `ViewLoader.Create(new ExampleViewModel())` loads it and sets its data context. Use bindings without `x:Class` or code-behind. The regression tests load the blank views independently of the startup window.
 
 The standalone prototype in the repository root's `legacy` folder captures system-wide audio.
+
+### Desktop editor
+
+Build both versions with `./build.ps1`. Run `./package.ps1` after building to create a ZIP with both editors, dependencies, license files and an empty Images folder. Keep NAudio and FFmpeg beside the executable. Both interfaces share the same local settings, media, filter files and audio detector. Close older releases before starting either build. The updated executables allow one instance per Windows user.
+
+Use **General** to select a filter, refresh files, pause monitoring or check diagnostics. **Alerts** edits existing alerts and **Overlay** adjusts the selected alert. Changes to saved alerts are automatic. **Add Alert** opens a temporary **New Alert** tab. You can switch tabs without losing the draft. **Create Alert** registers the sound and asks before replacing an existing rule. **Cancel** discards the draft. **Profiles** imports and exports real `.poeprofile` files.
+
+Run `./bin/POE2FilterAudioImage.exe --check` from the repository root to exercise the editor with isolated test data. Review `obj/preview-result.txt` and the rendered tabs in `obj/preview-*.png`.
