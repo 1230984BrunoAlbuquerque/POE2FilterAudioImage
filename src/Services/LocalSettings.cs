@@ -10,6 +10,8 @@ namespace POE2FilterAudioImage {
         public int? Chance, Opacity;
         public bool Once;
         public string Language;
+        public Visual Visual;
+        public bool SortAudio, SortMedia;
         public bool Paused;
         public List<Alert> Alerts;
         public Dictionary<string,string> Paths;

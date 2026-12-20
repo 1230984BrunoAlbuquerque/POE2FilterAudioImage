@@ -10,7 +10,7 @@ namespace POE2FilterAudioImage {
         readonly Action<string> status;
         readonly Action<string,double> detected;
         volatile GameAudio session;
-        internal Func<int> Locate=FindGame;
+        internal Func<int> Locate { get; set; }
 
         internal int ConnectedPid { get { return pid; } }
         int pid;
@@ -18,7 +18,7 @@ namespace POE2FilterAudioImage {
 
         public GameMonitor(Action<string> state,Action<string,double> match) {
             status=state; detected=match;
-            timer.Tick+=delegate { Check(); };
+            timer.Tick+=delegate { Poll(); };
             detector.Match+=(name,score)=>{
                 var current=session;
                 dispatcher.BeginInvoke(new Action(delegate {
@@ -35,7 +35,7 @@ namespace POE2FilterAudioImage {
         public void Pause(bool value) {
             paused=value;
             if(value) { timer.Stop(); Disconnect(); status(L.Text("Paused","Pausado")); }
-            else { timer.Start(); Check(); }
+            else { timer.Start(); if(Locate==null) Poll(); else Check(); }
         }
         void Disconnect() {
             if(session!=null) session.Stop();
@@ -56,9 +56,20 @@ namespace POE2FilterAudioImage {
             }
             return 0;
         }
-        internal void Check() {
+        internal static long AudioMs;
+        bool polling;
+        void Poll() {
+            if(polling || paused) return;
+            polling=true;
+            System.Threading.Tasks.Task.Run(new Func<int>(FindGame)).ContinueWith(t=>dispatcher.BeginInvoke(new Action(delegate {
+                polling=false;
+                if(t.IsFaulted) { status(t.Exception.GetBaseException().Message); return; }
+                Connect(t.Result);
+            })));
+        }
+        internal void Check() { if(!paused) Connect((Locate ?? FindGame)()); }
+        void Connect(int found) {
             if(paused) return;
-            int found=Locate();
             if(found==pid && session!=null && !failed) return;
             Disconnect();
             if(found==0) { status(L.Text("Waiting for PoE 2","Aguardando PoE 2")); return; }
@@ -70,7 +81,10 @@ namespace POE2FilterAudioImage {
                 failed=message.StartsWith(L.Text("Audio error","Erro de áudio"));
                 status(message);
             }));
-            audio.MonoSamples+=(samples,rate)=>{ if(session==audio) detector.Process(samples,rate); };
+            audio.MonoSamples+=(samples,rate)=>{ if(session!=audio) return;
+                var clock=Stopwatch.StartNew();
+                detector.Process(samples,rate);
+                if(clock.ElapsedMilliseconds>AudioMs) AudioMs=clock.ElapsedMilliseconds; };
             status(L.Text("Connecting to PoE 2…","Conectando ao PoE 2…"));
             audio.Start(pid);
         }

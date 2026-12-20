@@ -5,6 +5,13 @@ using System.Collections.Generic;
 using POE2FilterAudioImage;
 
 class Tests {
+    static void WaitForPreview(MainWindow window) {
+        var clock=System.Diagnostics.Stopwatch.StartNew();
+        while(window.MediaPreview.Source==null && clock.ElapsedMilliseconds<4000) {
+            System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Background,new Action(delegate {}));
+            System.Threading.Thread.Sleep(10);
+        }
+    }
     [STAThread] static void Main() {
         var dir=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString())).FullName;
         try {
@@ -87,10 +94,11 @@ class Tests {
             var panel=(System.Windows.Controls.StackPanel)((System.Windows.Controls.ScrollViewer)window.Content).Content;
             var duration=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.Slider>(panel.Children));
             var grid=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.Primitives.UniformGrid>(panel.Children));
-            var media=(System.Windows.Controls.ComboBox)grid.Children[3];
+            var media=((Picker)grid.Children[3]).Target;
             duration.Value=4500;
             media.Items.Add(gif);
             media.SelectedItem=gif;
+            WaitForPreview(window);
             if(window.MediaPreview.Source==null) throw new Exception("GIF thumbnail");
             using(File.Open(gif,FileMode.Open,FileAccess.ReadWrite,FileShare.None)) {}
             if(duration.IsEnabled || duration.Value!=400) throw new Exception("lock GIF");
@@ -101,7 +109,7 @@ class Tests {
             var filters=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.ComboBox>(panel.Children),box=>box.Name!="Language");
             filters.Items.Add(filter);
             filters.SelectedItem=filter;
-            var sounds=(System.Windows.Controls.ComboBox)grid.Children[2];
+            var sounds=((Picker)grid.Children[2]).Target;
             sounds.SelectedIndex=1;
             var headerPanel=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.DockPanel>(panel.Children));
             var scan=(System.Windows.Controls.Button)headerPanel.Children[0];
@@ -136,22 +144,35 @@ class Tests {
                 if(hits!=percent) throw new Exception("chance");
             }
             if(!new Alert { Chance=null }.ShouldShow(99)) throw new Exception("legacy chance");
-            System.Linq.Enumerable.ElementAt(System.Linq.Enumerable.OfType<System.Windows.Controls.Slider>(panel.Children),5).Value=37;
-            var sizeRow=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.StackPanel>(panel.Children));
-            ((System.Windows.Controls.TextBox)sizeRow.Children[0]).Text="4096";
-            ((System.Windows.Controls.Button)sizeRow.Children[1]).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            System.Linq.Enumerable.ElementAt(System.Linq.Enumerable.OfType<System.Windows.Controls.Slider>(panel.Children),4).Value=37;
+            var sizeEditor=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<VisualEditor>(panel.Children));
+            sizeEditor.Load(new Visual { Width=4096,Height=2048,Locked=false });
+            sizeEditor.Scale.Value=125;
             add.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             if(LocalSettings.Load(dir).Alerts.Count!=1) throw new Exception("immediate save");
             var sliders=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.OfType<System.Windows.Controls.Slider>(panel.Children));
-            sliders[4].Value=71;
+            sliders[3].Value=71;
             window.Close();
             var restored=new MainWindow(dir);
+            WaitForPreview(restored);
+            if(restored.MediaPreview.Source==null) throw new Exception("Saved preview did not load at startup");
+            var firstPreview=restored.MediaPreview.Source;
+            restored.play.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            var previewClock=System.Diagnostics.Stopwatch.StartNew();
+            while(restored.MediaPreview.Source==firstPreview && previewClock.ElapsedMilliseconds<2000) {
+                restored.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle,new Action(delegate {}));
+                System.Threading.Thread.Sleep(10);
+            }
+            if(restored.MediaPreview.Source==firstPreview) throw new Exception("preview playback");
+            restored.sample.IsChecked=true;
+            if(restored.play.Content.ToString()!="Play") throw new Exception("eyedropper pause");
+            restored.sample.IsChecked=false;
             var view=(System.Windows.Controls.StackPanel)((System.Windows.Controls.ScrollViewer)restored.Content).Content;
             var row=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.Primitives.UniformGrid>(view.Children));
             var controls=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.OfType<System.Windows.Controls.Slider>(view.Children));
-            if(controls[3].Value!=5120 || LocalSettings.Load(dir).Alerts[0].Size!=5120 || controls[5].Value!=37 || LocalSettings.Load(dir).Alerts[0].Chance!=37 || controls[4].Value!=71 || controls[0].IsEnabled || controls[0].Value!=400 ||
-                ((System.Windows.Controls.ComboBox)row.Children[2]).SelectedIndex!=1 ||
-                (string)((System.Windows.Controls.ComboBox)row.Children[3]).SelectedItem!="test.gif" ||
+            if(LocalSettings.Load(dir).Alerts[0].Visual.Width!=5120 || controls[4].Value!=37 || LocalSettings.Load(dir).Alerts[0].Chance!=37 || controls[3].Value!=71 || controls[0].IsEnabled || controls[0].Value!=400 ||
+                (((Picker)row.Children[2]).Target).SelectedIndex!=1 ||
+                (string)(((Picker)row.Children[3]).Target).SelectedItem!="test.gif" ||
                 System.Linq.Enumerable.Last(System.Linq.Enumerable.OfType<System.Windows.Controls.ListBox>(view.Children)).Items.Count!=1)
                 throw new Exception("restore");
             restored.Close();
@@ -184,7 +205,7 @@ class Tests {
             var editorPanel=(System.Windows.Controls.StackPanel)((System.Windows.Controls.ScrollViewer)editor.Content).Content;
             var once=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.CheckBox>(editorPanel.Children));
             var editSliders=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.OfType<System.Windows.Controls.Slider>(editorPanel.Children));
-            if(once.IsChecked!=true || !editSliders[0].IsEnabled || editSliders[0].Value!=2000 || editSliders[6].Value!=60)
+            if(once.IsChecked!=true || !editSliders[0].IsEnabled || editSliders[0].Value!=2000 || editSliders[5].Value!=60)
                 throw new Exception("restore loop");
             once.IsChecked=false;
             if(editSliders[0].IsEnabled || editSliders[0].Value!=400) throw new Exception("automatic cycle");
@@ -210,29 +231,41 @@ class Tests {
             Profiles.Export(extra,new List<Alert>{new Alert { Sound="extra.wav", Category="Other", Media="test.gif", Chance=44, Size=350 }},dir);
             editor.ImportProfile(extra,entries=>true);
             var list=System.Linq.Enumerable.Last(System.Linq.Enumerable.OfType<System.Windows.Controls.ListBox>(editorPanel.Children));
+            var scroller=(System.Windows.Controls.ScrollViewer)editor.Content;
+            scroller.Measure(new System.Windows.Size(740,480));
+            scroller.Arrange(new System.Windows.Rect(0,0,740,480));
+            scroller.UpdateLayout();
+            scroller.ScrollToBottom();
+            scroller.UpdateLayout();
+            double offset=scroller.VerticalOffset;
             list.SelectedIndex=0;
-            if(editSliders[5].Value!=13 || editSliders[6].Value!=60) throw new Exception("edit selection");
+            scroller.UpdateLayout();
+            if(offset<=0 || Math.Abs(scroller.VerticalOffset-offset)>1 || list.SelectedIndex!=0)
+                throw new Exception("scroll selection moved");
+            if(editSliders[4].Value!=13 || editSliders[5].Value!=60) throw new Exception("edit selection");
             editSliders[0].Value=1740;
-            editSliders[3].Value=923;
-            editSliders[4].Value=74;
-            editSliders[5].Value=32;
-            editSliders[6].Value=42;
+            var editSize=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<VisualEditor>(editorPanel.Children));
+            editSize.Load(new Visual { Width=923,Height=460 });
+            editSliders[3].Value=74;
+            editSliders[4].Value=32;
+            editSliders[5].Value=42;
             var editGrid=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.Primitives.UniformGrid>(editorPanel.Children));
-            ((System.Windows.Controls.ComboBox)editGrid.Children[3]).SelectedItem="new.gif";
+            (((Picker)editGrid.Children[3]).Target).SelectedItem="new.gif";
             list.SelectedIndex=1;
-            if(editSliders[5].Value!=44 || editSliders[3].Value!=350) throw new Exception("edit switched");
+            if(editSliders[4].Value!=44 || editSize.Value.Width!=0) throw new Exception("edit switched");
             previewAudio.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             if(selectedAudio!=Path.Combine(dir,"extra.wav")) throw new Exception("saved preview sound");
-            editSliders[5].Value=17;
+            editSliders[4].Value=17;
             list.SelectedIndex=0;
+            WaitForPreview(editor);
             if(editor.MediaPreview.Source==null || (string)editor.MediaPreview.ToolTip!="new.gif") throw new Exception("saved thumbnail");
-            if(editSliders[5].Value!=32 || editSliders[0].Value!=1740) throw new Exception("edit lost");
+            if(editSliders[4].Value!=32 || editSliders[0].Value!=1740) throw new Exception("edit lost");
             var lang=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.ComboBox>(editorPanel.Children),b=>b.Name=="Language");
             if(lang.SelectedIndex!=0) throw new Exception("English default");
             lang.SelectedIndex=1;
             editor.Close();
             var edited=LocalSettings.Load(dir).Alerts;
-            if(edited.Count!=2 || edited[0].Media!="new.gif" || edited[0].Duration!=1740 || edited[0].Size!=923 ||
+            if(edited.Count!=2 || edited[0].Media!="new.gif" || edited[0].Duration!=1740 || edited[0].Visual.Width!=923 ||
                 edited[0].Sensitivity!=74 || edited[0].Chance!=32 || edited[0].Opacity!=42 ||
                 edited[1].Chance!=17 || edited[1].Size!=350) throw new Exception("edit persistence");
             var pt=new MainWindow(dir);
@@ -264,6 +297,95 @@ class Tests {
             if(matches!=2) throw new Exception("second sound");
             Console.WriteLine("OK: audio preview + thumbnails + direct alert editing + 5s lockout + looping GIF + opacity + English/Portuguese + profile restore");
             Console.WriteLine("OK: categories + profile import/export + WPF + GIF timing + monitor lifecycle + refresh + autosave + chance + 5120px");
+            var key=new Visual { Key=true };
+            byte[] colors={0,255,0,255,0,0,255,123};
+            key.Apply(colors);
+            if(colors[3]!=0 || colors[7]!=123 || colors[6]!=255) throw new Exception("chroma");
+            if(!Picker.Matches(grouped[0],"GEMS") || !Picker.Matches(grouped[0],"low sound") ||
+               !Picker.Matches("test.PNG","esT")) throw new Exception("search");
+            var styled=Path.Combine(dir,"styled.poeprofile");
+            Profiles.Export(styled,new List<Alert>{new Alert{Sound="x.wav",Media="test.gif",Visual=new Visual{
+                Key=true,Width=860,Height=326,Locked=false,Color=255,Tolerance=40,Softness=15,Spill=60 }}},dir);
+            var style=Profiles.Import(styled,dir,entries=>true)[0].Visual;
+            if(style.Locked || style.Width!=860 || style.Height!=326 || style.Color!=255 || !style.Key ||
+                style.Spill!=60 || style.Tolerance!=40 || style.Softness!=15) throw new Exception("visual profile");
+            var sorted=new System.Windows.Controls.ComboBox();
+            sorted.Items.Add("z.png"); sorted.Items.Add("a.png"); sorted.SelectedIndex=0;
+            new Picker(sorted,true).ApplyOrder();
+            if((string)sorted.Items[0]!="a.png" || (string)sorted.SelectedItem!="z.png") throw new Exception("media order");
+            var rulesBox=new System.Windows.Controls.ComboBox { ItemsSource=grouped,SelectedIndex=1 };
+            new Picker(rulesBox,true).ApplyOrder();
+            if(rulesBox.SelectedItem!=grouped[1]) throw new Exception("sound order");
+            var dropper=new System.Windows.Controls.Primitives.ToggleButton();
+            var dimensions=new VisualEditor(dropper);
+            if(dropper.Visibility!=System.Windows.Visibility.Collapsed) throw new Exception("inactive key controls");
+            var wide=System.Windows.Media.Imaging.BitmapSource.Create(160,90,96,96,System.Windows.Media.PixelFormats.Bgra32,null,new byte[160*90*4],640);
+            dimensions.Source(wide,250);
+            var sizing=(System.Windows.Controls.WrapPanel)dimensions.Children[0];
+            ((System.Windows.Controls.ComboBox)sizing.Children[1]).SelectedIndex=2;
+            if(dimensions.Value.Width!=2560 || dimensions.Value.Height!=1440) throw new Exception("preset");
+            var widthBox=(System.Windows.Controls.TextBox)sizing.Children[2];
+            widthBox.Text="640";
+            if(dimensions.Value.Height!=360) throw new Exception("aspect lock");
+            dimensions.Load(new Visual { Locked=false });
+            widthBox.Text="860x326";
+            if(dimensions.Value.Width!=860 || dimensions.Value.Height!=326) throw new Exception("custom dimensions");
+            dimensions.Scale.Value=200;
+            if(dimensions.Value.Width!=1720 || dimensions.Value.Height!=652) throw new Exception("scale");
+            dimensions.Pick(1,2,3);
+            if(dropper.Visibility!=System.Windows.Visibility.Visible) throw new Exception("active key controls");
+            dropper.IsChecked=true;
+            var keyed=dimensions.Value.Copy();
+            dimensions.Load(null);
+            if(dropper.IsChecked==true || dropper.Visibility!=System.Windows.Visibility.Collapsed) throw new Exception("key reset");
+            dimensions.Load(keyed);
+            if(!dimensions.Value.Key || dimensions.Value.Color!=0x010203) throw new Exception("color picker");
+            if(!duration.IsMoveToPointEnabled) throw new Exception("click to move");
+            var examples=Environment.GetEnvironmentVariable("POE_OVERLAY_TEST");
+            if(!string.IsNullOrEmpty(examples)) {
+                var demo=new Overlay();
+                string error=null;
+                demo.Error=message=>error=message;
+                foreach(string file in new[]{"test.mp4","test.gif","test.webp"}) {
+                    demo.Show(new Alert { Duration=1400,Visual=new Visual { Width=240,Height=136,Key=true }, Once=true },
+                        Path.Combine(examples,file));
+                }
+                var run=new System.Windows.Threading.DispatcherFrame();
+                int ticks=0,peak=0;
+                var stop=new System.Windows.Threading.DispatcherTimer { Interval=TimeSpan.FromMilliseconds(20) };
+                stop.Tick+=delegate {
+                    ticks++;
+                    peak=Math.Max(peak,demo.ActiveCount);
+                    if(ticks>180 || demo.ActiveCount==0) { stop.Stop();run.Continue=false; }
+                };
+                stop.Start();
+                System.Windows.Threading.Dispatcher.PushFrame(run);
+                if(error!=null || peak!=3 || demo.ActiveCount!=0 || ticks<15) throw new Exception("parallel overlay "+error);
+                Console.WriteLine("OK: 3 simultaneous overlays, {0} UI ticks",ticks);
+            }
+            Console.WriteLine("OK: chroma + custom dimensions + profile + search");
+            foreach(string folder in Environment.GetCommandLineArgs()) {
+                if(!Directory.Exists(folder)) continue;
+                foreach(var pathToMedia in Directory.GetFiles(folder)) {
+                    if(!Profiles.IsImage(pathToMedia)) continue;
+                    if(MediaFrames.External(pathToMedia)) {
+                        var archive=Path.Combine(dir,Guid.NewGuid().ToString()+".poeprofile");
+                        Profiles.Export(archive,new List<Alert>{new Alert{Sound="clip.wav",Media=Path.GetFileName(pathToMedia),Visual=style}},folder);
+                        var imported=Profiles.Import(archive,dest,entries=>true);
+                        if(imported[0].Visual.Width!=860 || !File.Exists(Path.Combine(dest,imported[0].Media)))
+                            throw new Exception("video profile");
+                    }
+                    int decoded=0;
+                    var watch=System.Diagnostics.Stopwatch.StartNew();
+                    MediaFrames.Decode(pathToMedia,key,2560,false,(decodedFrame,ms)=>{
+                        if(!decodedFrame.IsFrozen || decodedFrame.PixelWidth==0 || ms<=0) throw new Exception("bad frame");
+                        decoded++;
+                        return true;
+                    });
+                    Console.WriteLine("{0}: {1} frames in {2} ms",Path.GetFileName(pathToMedia),decoded,watch.ElapsedMilliseconds);
+                    if(decoded==0 || (Path.GetFileName(pathToMedia)=="test.webp" && decoded<2)) throw new Exception("missing frames");
+                }
+            }
             foreach (var input in Environment.GetCommandLineArgs()) {
                 if (input.EndsWith(".gif")) {
                     int ms=GifTiming.Cycle(input);

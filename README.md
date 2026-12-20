@@ -1,14 +1,14 @@
 # POE2FilterAudioImage
 
-POE2FilterAudioImage is a Windows desktop app that displays an image or animated GIF when it detects a custom loot filter sound in Path of Exile 2.
+POE2FilterAudioImage is a Windows desktop app that displays an image, animation, or muted video when it detects a custom loot filter sound in Path of Exile 2.
 
 The app uses WASAPI process loopback to capture audio from the game and its child processes. If process capture is unavailable, the app does not fall back to recording system-wide audio.
 
 ## Getting started
 
-1. Extract the release ZIP and keep `NAudio.dll` next to `POE2FilterAudioImage.exe`. Place your GIF, PNG, or JPEG files in the `Images` folder.
+1. Extract the release ZIP and keep `ffmpeg.exe` and `NAudio.dll` next to `POE2FilterAudioImage.exe`. Place your visual media in the `Images` folder.
 2. Launch the app and select the same local loot filter you use in the game. The app looks in `Documents\My Games\Path of Exile 2` by default.
-3. Under **Category / sound**, choose a filter section and audio file. Review the associated items, then select an image or GIF.
+3. Under **Category / sound**, choose a filter section and audio file. Review the associated items, then select a media file.
 4. Click **Preview overlay** to check the visual effect. Click **Add or update alert** to register the sound with the detector.
 5. Run Path of Exile 2 in borderless windowed mode on your primary monitor. Look for **Monitoring** followed by the game's process ID (PID).
 6. Trigger the configured sound in the game. The detection history shows the time, sound, and similarity to the reference audio.
@@ -17,9 +17,19 @@ The app reconnects automatically when the game restarts. If you click **Pause mo
 
 The interface defaults to English. To switch to Brazilian Portuguese, select **Português (BR)** under **Language**. The window reopens in the selected language and remembers your preference.
 
+## Media, search and sizing
+
+Open either dropdown and type part of a category, item, sound or media filename directly in its search field. Escape cancels the selection. Choose a suggestion with the mouse or use the arrow keys and Enter. Each A–Z checkbox switches between alphabetical and original order. Click anywhere on a slider to set its value.
+
+The Images folder accepts PNG, JPEG, BMP, GIF, static or animated WebP, MP4, MOV, WebM and MKV. Video and WebP support uses FFmpeg. Codec support depends on the build. Video soundtracks stay muted, including during audio previews. Video and animated WebP use a 30 fps output timeline. The last frame stays visible until the alert ends unless looping is enabled.
+
+- Choose a preset or type dimensions such as 860x326 in the preset box and press Enter. Turn off **Lock aspect ratio** for exact, stretched dimensions. When locked, adjusting one dimension calculates the other. The **Scale** slider resizes both dimensions together, even when unlocked. At 200%, 860x326 becomes 1720x652. Existing profiles keep their original sizing until edited.
+- Use **Play** and **Pause** under the preview for GIFs and videos. Select **Eyedropper** to pause on the original frame, then click a color to apply **Chroma key**. You can also enter a hexadecimal color. Tune tolerance, edge softness and spill removal. The preview stays paused on the sampled frame until you press **Play**. The original file stays unchanged.
+- Choose **Performance diagnostics** to see application CPU usage, peak audio processing time per block, and the last frame interval. CPU usage excludes the game and FFmpeg child processes. To investigate stutters, compare the same preview with the game open, first while monitoring and then paused.
+
 ## Alert settings
 
-Click a saved alert in the list to load its settings. Changes to the image and controls are applied and saved automatically. Click **Done editing** to leave edit mode or select another alert. Each sound has one associated image or GIF, even if it appears in multiple filter categories.
+Click a saved alert in the list to load its settings. Changes to the image and controls are applied and saved automatically. Click **Done editing** to leave edit mode or select another alert. Each sound has one associated media file, even if it appears in multiple filter categories.
 
 - **Show once per sound** lets you set the display duration. The GIF loops in the same window and fades in and out only once. After a match, the detector ignores that sound for the full length of the audio file, even if another item triggers it. Other sounds remain active.
 - **Duration** is automatic for GIFs when **Show once per sound** is off. The app plays one cycle, uses 100 ms for frames with missing or zero delays, and shortens the fades proportionally if needed.
@@ -33,7 +43,7 @@ Alerts appear in the center of the primary monitor. Additional alerts appear to 
 
 The app automatically saves your alerts, selected filter, current selections, control values, language, and pause state in `%LOCALAPPDATA%\POE2FilterAudioImage\settings.json`. The previous version is kept in `settings.json.bak`.
 
-Use **Export profile…** to share your rules and visual media in a `.poeprofile` file. The package contains JSON settings and images. Recipients need their own loot filter and matching audio files.
+Use **Export profile…** to share your rules and visual media in a `.poeprofile` file. The package contains JSON settings and visual media. Recipients need their own loot filter and matching audio files.
 
 ### Importing a profile
 
@@ -43,7 +53,7 @@ Use **Export profile…** to share your rules and visual media in a `.poeprofile
 
 The app reuses identical images with matching filenames. If the contents differ, it adds a numeric suffix to the imported filename.
 
-The app looks for sounds in the selected filter's folder and the default PoE 2 folder. If a file is missing, the affected alert stays suspended. Restore the file and click **Refresh audio and images** to reactivate it. Other alerts remain available.
+The app looks for sounds in the selected filter's folder and the default PoE 2 folder. If a file is missing, the affected alert stays suspended. Restore the file and click **Refresh audio and images / videos** to reactivate it. Other alerts remain available.
 
 Import limits are 2,000 rules, 1 MiB of JSON, 64 MiB per media file, and 256 MiB of uncompressed media in total.
 
@@ -54,6 +64,8 @@ The detector searches the first two seconds of each reference file for the audib
 The filter parser supports `Show` blocks with quoted `BaseType` values before `CustomAlertSound` or `CustomAlertSoundOptional`. It groups sounds under the main numbered section headings.
 
 ## Development
+
+Run `./setup-media.ps1` once to download and verify the Windows x64 LGPL build of FFmpeg. The script also accepts a verified ZIP via `-Archive`. Keep `ffmpeg.exe`, `FFmpeg-LICENSE.txt` and `FFmpeg-NOTICE.txt` together in the output folder. Before redistribution, review the [FFmpeg licensing guidance](https://ffmpeg.org/legal.html) and provide the corresponding sources and build instructions.
 
 The app uses WPF. Run `./build.ps1` from the repository root in PowerShell on Windows with the 64-bit .NET Framework 4.x compiler. The script builds `bin/POE2FilterAudioImage.exe`, copies NAudio 1.10.0 and its license, and runs the basic tests. The alternative .NET 10 SDK project has not been validated on the development machine.
 

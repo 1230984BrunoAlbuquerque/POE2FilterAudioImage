@@ -1,0 +1,7 @@
+Video and WebP support uses the unmodified external FFmpeg executable
+N-130314-g0fdbea2f63, Windows x64 LGPL build. See FFmpeg-LICENSE.txt.
+Project: https://ffmpeg.org/
+Source: https://github.com/FFmpeg/FFmpeg/tree/0fdbea2f63
+Build scripts and dependency recipes: https://github.com/FFmpeg-Builds/FFmpeg-Builds
+Build: https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-19-13-21
+Run ffmpeg.exe -buildconf for the configuration.

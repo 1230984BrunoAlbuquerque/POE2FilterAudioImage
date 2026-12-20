@@ -8,7 +8,7 @@ using System.Runtime.Serialization.Json;
 namespace POE2FilterAudioImage {
     public static class Profiles {
         public static bool IsImage(string name) {
-            return new[]{".gif",".png",".jpg",".jpeg"}.Contains(Path.GetExtension(name).ToLowerInvariant());
+            return new[]{".gif",".png",".jpg",".jpeg",".bmp",".webp",".mp4",".mov",".webm",".mkv"}.Contains(Path.GetExtension(name).ToLowerInvariant());
         }
         static void ValidateName(string name) {
             if(string.IsNullOrWhiteSpace(name) || name.IndexOfAny(Path.GetInvalidFileNameChars())>=0 ||
@@ -48,6 +48,7 @@ namespace POE2FilterAudioImage {
                     foreach(var a in rules) {
                         if(a==null || string.IsNullOrWhiteSpace(a.Sound)) throw new InvalidDataException(L.Text("Invalid rule.","Regra inválida."));
                         ValidateName(a.Media);
+                        if(a.Visual!=null) a.Visual.Validate();
                         foreach(var part in a.Sound.Split('/','\\')) ValidateName(part);
                         string ext=Path.GetExtension(a.Sound).ToLowerInvariant();
                         if((ext!=".mp3" && ext!=".wav") || !sounds.Add(a.Sound) || !IsImage(a.Media) ||
@@ -68,6 +69,7 @@ namespace POE2FilterAudioImage {
                             throw new InvalidDataException(L.Text("Missing profile media: ","Mídia ausente no perfil: ")+group.Key);
                         byte[] bytes=ReadEntry(entry,Math.Min(remaining,64*1024*1024));
                         remaining-=bytes.Length;
+                        if(!MediaFrames.External(group.Key))
                         using(var stream=new MemoryStream(bytes))
                         using(var image=System.Drawing.Image.FromStream(stream,false,true)) {
                             if((long)image.Width*image.Height>64000000)
@@ -88,6 +90,7 @@ namespace POE2FilterAudioImage {
                                 output.Write(bytes,0,bytes.Length);
                             }
                         }
+                        if(MediaFrames.External(target)) MediaFrames.First(target,null);
                         foreach(var a in group) a.Media=name;
                     }
                     return rules;
