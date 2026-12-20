@@ -6,6 +6,7 @@
     <StartupObject Condition="'$(Legacy)' == 'true'">POE2FilterAudioImage.MainWindow</StartupObject>
     <AssemblyName Condition="'$(Legacy)' == 'true'">POE2FilterAudioImage.Legacy</AssemblyName>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>icon/DoryaniIcon.ico</ApplicationIcon>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>

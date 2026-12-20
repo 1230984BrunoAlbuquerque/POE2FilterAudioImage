@@ -156,7 +156,7 @@ namespace POE2FilterAudioImage.Desktop {
             Find<TextBlock>("SearchHint").Text=term.Length>0?"":T("Search alerts, sounds or media","Buscar alertas, sons ou mídias");
             Find<TextBlock>("ResultsTitle").Text=T("Alert Library","Biblioteca de alertas");
             Find<Border>("Exit").ToolTip=T("Close","Fechar");
-            Find<Button>("Minimize").ToolTip=T("Minimize","Minimizar");
+            Find<Button>("Minimize").ToolTip=T("Minimize to tray","Minimizar para a área de notificação");
             bool pinned=term.Length==0 && inspector.Children.Count>0 && model.Alerts.Contains(Editing);
             var list=model.Alerts.Where(a=>!pinned || a!=Editing).Where(a=>(a.Category+" "+a.Sound+" "+a.Media).IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0).ToList();
             Find<TextBlock>("Count").Text=string.Format(model.Alerts.Count==1?T("Showing {0} of {1} alert","Exibindo {0} de {1} alerta"):T("Showing {0} of {1} alerts","Exibindo {0} de {1} alertas"),list.Count+(pinned?1:0),model.Alerts.Count);

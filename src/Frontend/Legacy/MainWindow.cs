@@ -730,6 +730,7 @@ namespace POE2FilterAudioImage {
                 if(!saveSucceeded || !IsLoaded || Application.Current==null) return;
                 var replacement=new MainWindow(imageFolder) { Left=Left,Top=Top,Width=Width,Height=Height };
                 Application.Current.MainWindow=replacement;
+                NotificationArea.Attach(replacement);
                 replacement.Show();
                 Close();
             };

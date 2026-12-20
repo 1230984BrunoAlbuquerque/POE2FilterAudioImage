@@ -19,6 +19,10 @@ The app reconnects automatically when the game restarts. If you click **Pause mo
 
 The interface defaults to English. To switch to Brazilian Portuguese, select **Português (BR)** under **Language**. The app remembers your preference.
 
+## Minimize to the notification area
+
+Minimize either editor to hide it from the taskbar. Monitoring keeps its current state. Click the app icon near the Windows clock (check the hidden icons arrow) or launch the app again to restore it. Right-click the icon for **Open** and **Exit**. The window close button still exits the app.
+
 ## Media, search and sizing
 
 Open either dropdown and type part of a category, item, sound or media filename directly in its search field. Escape cancels the selection. Choose a suggestion with the mouse or use the arrow keys and Enter. Each A–Z checkbox switches between alphabetical and original order. Click anywhere on a slider to set its value.

@@ -33,3 +33,7 @@ settings.json.*.tmp
 *.suo
 .env
 .env.*
+
+# Agents
+
+.agents/

@@ -17,10 +17,12 @@ namespace POE2FilterAudioImage {
                     var app=new Application();
                     var main=createWindow();
                     app.MainWindow=main;
+                    NotificationArea.Attach(main);
                     var listener=ThreadPool.RegisterWaitForSingleObject(activate,delegate {
                         app.Dispatcher.BeginInvoke(new Action(delegate {
                             var current=app.MainWindow;
-                            if(current==null || !current.IsVisible) return;
+                            if(current==null) return;
+                            if(!current.IsVisible) current.Show();
                             if(current.WindowState==WindowState.Minimized) current.WindowState=WindowState.Normal;
                             current.Activate();
                         }));
