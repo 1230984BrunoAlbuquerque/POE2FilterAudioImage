@@ -72,4 +72,15 @@ The app uses WPF. Run `./build.ps1` from the repository root in PowerShell on Wi
 - Run `./probe.ps1` to test process isolation. It plays two brief, low-volume signals from separate processes.
 - Pass MP3 or WAV paths to `bin/Tests.exe` to test individual sounds mixed with synthetic noise. Pass a GIF path to preview the overlay.
 
-The standalone prototype in `legacy` captures system-wide audio.
+### Source layout
+
+- `src/Frontend/Legacy` contains the current startup window and editor. The in-game overlay lives in `src/Frontend/Overlay`.
+- `src/Frontend/Views` and `ViewModels` contain the blank MVVM skeleton. The app still starts with the existing window.
+- `src/Backend` handles audio capture, detection, filter parsing, media decoding and storage. It uses Windows dispatcher and imaging APIs.
+- `src/Shared` contains models, interfaces and language helpers.
+
+The build checks that Backend and Shared compile together without Frontend or PresentationFramework. The check produces `obj/CoreCheck.dll` for development only. The app ships as before.
+
+To add a view, pair a plain WPF `UserControl` in `Views/ExampleView.xaml` with an `ExampleViewModel` derived from `ViewModelBase`. The build embeds the XAML as a resource. `ViewLoader.Create(new ExampleViewModel())` loads it and sets its data context. Use bindings without `x:Class` or code-behind. The regression tests load the blank views independently of the startup window.
+
+The standalone prototype in the repository root's `legacy` folder captures system-wide audio.

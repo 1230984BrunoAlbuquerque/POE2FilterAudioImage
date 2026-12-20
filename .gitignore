@@ -24,7 +24,7 @@ settings.json.*.tmp
 *.log
 
 # Protótipo antigo
-legacy/
+/legacy/
 
 # IDE e ambiente
 .vs/

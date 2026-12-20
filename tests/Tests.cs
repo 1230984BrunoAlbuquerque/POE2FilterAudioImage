@@ -3,6 +3,8 @@ using System.IO;
 using System.IO.Compression;
 using System.Collections.Generic;
 using POE2FilterAudioImage;
+using POE2FilterAudioImage.Frontend.Views;
+using POE2FilterAudioImage.Frontend.ViewModels;
 
 class Tests {
     static void WaitForPreview(MainWindow window) {
@@ -12,7 +14,20 @@ class Tests {
             System.Threading.Thread.Sleep(10);
         }
     }
+    static void CheckBlankViews() {
+        foreach (var model in new ViewModelBase[] {
+            new MainViewModel(), new DashboardViewModel(), new AlertsViewModel(), new SettingsViewModel()
+        }) {
+            var view = ViewLoader.Create(model);
+            var grid = view.Content as System.Windows.Controls.Grid;
+            if (view.DataContext != model || grid == null || grid.Children.Count != 0)
+                throw new Exception("Invalid blank view for " + model.GetType().Name);
+        }
+        Console.WriteLine("OK: four embedded XAML views and their view models");
+    }
+
     [STAThread] static void Main() {
+        CheckBlankViews();
         var dir=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString())).FullName;
         try {
             var filter=Path.Combine(dir,"a.filter");

@@ -493,10 +493,17 @@ namespace POE2FilterAudioImage {
                 }
                 var alert=selection();
                 if(alert==null) return;
+                var existingAlert=alerts.Find(a=>string.Equals(a.Sound,alert.Sound,StringComparison.OrdinalIgnoreCase));
+                if(existingAlert!=null && MessageBox.Show(this,L.Text("Replace this alert?","Substituir este alerta?")+"\n"+alert.Sound+
+                    "\n"+existingAlert.Media+" → "+alert.Media,Title,MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
                 var file=Path.Combine(Path.GetDirectoryName((string)filters.SelectedItem),alert.Sound);
                 monitor.Add(alert,file);
                 paths[alert.Sound]=file;
-                alerts.RemoveAll(a=>a.Sound==alert.Sound);
+                if(existingAlert!=null && existingAlert.Sound!=alert.Sound) {
+                    monitor.Remove(existingAlert.Sound);
+                    paths.Remove(existingAlert.Sound);
+                }
+                alerts.RemoveAll(a=>string.Equals(a.Sound,alert.Sound,StringComparison.OrdinalIgnoreCase));
                 alerts.Add(alert);
                 showList();
                 save();
@@ -729,6 +736,12 @@ namespace POE2FilterAudioImage {
             Closing+=delegate { if(delay.IsEnabled) save(); };
         }
 
-        [STAThread] public static void Main() { new Application().Run(new MainWindow()); }
+        [STAThread] public static int Main() {
+            return SingleInstance.Run(()=>new Application().Run(new MainWindow()),ShowBusy);
+        }
+        internal static void ShowBusy(bool pt) {
+            MessageBox.Show(pt?"Feche a outra versão antes de abrir esta janela.":"Close the running version before opening this window.",
+                "POE2FilterAudioImage",MessageBoxButton.OK,MessageBoxImage.Information);
+        }
     }
 }

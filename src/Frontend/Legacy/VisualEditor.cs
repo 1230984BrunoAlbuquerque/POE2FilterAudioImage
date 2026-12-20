@@ -14,7 +14,8 @@ namespace POE2FilterAudioImage {
         readonly CheckBox enabled=new CheckBox { Content=L.Text("Chroma key","Remover cor de fundo") };
         readonly Slider tolerance,softness,spill;
         readonly ComboBox presets=new ComboBox { Width=132,IsEditable=true,IsTextSearchEnabled=false, ItemsSource=new[]{"1280x720","1920x1080","2560x1440","3840x2160"} };
-        internal readonly Slider Scale=new Slider { Minimum=1,Maximum=400,Value=100,IsMoveToPointEnabled=true,IsSnapToTickEnabled=true };
+        internal readonly Slider Scale;
+        readonly Func<Slider> makeSlider;
         readonly TextBlock percent=new TextBlock { Width=150 };
         int baseWidth,baseHeight;
         bool updating;
@@ -23,7 +24,12 @@ namespace POE2FilterAudioImage {
         public event Action Changed;
         public event Action PreviewChanged;
 
-        public VisualEditor(System.Windows.Controls.Primitives.ToggleButton eyedropper=null) {
+        public VisualEditor(System.Windows.Controls.Primitives.ToggleButton eyedropper=null, Func<Slider> factory=null) {
+            makeSlider=factory ?? (()=>new Slider());
+            Scale=makeSlider();
+            Scale.Minimum=1; Scale.Maximum=400; Scale.Value=100;
+            Scale.IsMoveToPointEnabled=Scale.IsSnapToTickEnabled=true;
+            if(factory!=null) presets.Width=158;
             var line=new WrapPanel { Margin=new Thickness(0,6,0,6) };
             Children.Add(line);
             line.Children.Add(new TextBlock { Text=L.Text("Dimensions (px)  ","Dimensões (px)  ") });
@@ -62,6 +68,7 @@ namespace POE2FilterAudioImage {
             colors.Children.Add(hex);
             colors.Children.Add(swatch);
             var reset=new Button { Content=L.Text("Reset key","Restaurar cor e ajustes") };
+            if(factory!=null) reset.MinWidth=L.Portuguese?196:112;
             colors.Children.Add(reset);
             tolerance=Control(L.Text("Tolerance","Tolerância"));
             softness=Control(L.Text("Edge softness","Suavização das bordas"));
@@ -108,7 +115,7 @@ namespace POE2FilterAudioImage {
             UpdateKey();
         }
         Slider Control(string label) {
-            var slider=new Slider { Maximum=100, IsSnapToTickEnabled=true,IsMoveToPointEnabled=true };
+            var slider=makeSlider(); slider.Maximum=100; slider.IsSnapToTickEnabled=slider.IsMoveToPointEnabled=true;
             var caption=new TextBlock { Text=label, Width=220 };
             var row=new DockPanel();
             row.Children.Add(caption); row.Children.Add(slider);

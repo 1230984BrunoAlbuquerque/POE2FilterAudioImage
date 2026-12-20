@@ -105,9 +105,11 @@ namespace POE2FilterAudioImage {
                            BitConverter.ToInt32(header,2)!=54+w*h*4) throw new InvalidDataException("BMP");
                         if(pixels==null || pixels.Length!=w*h*4) pixels=new byte[w*h*4];
                         for(int y=h-1;y>=0;y--) Read(input,pixels,y*w*4,w*4);
-                        watchdog.Change(15000,-1);
+                        // The consumer may pause indefinitely. Only time out reads from FFmpeg.
+                        watchdog.Change(System.Threading.Timeout.Infinite,-1);
                         frames++;
                         if(!send(Freeze(pixels,w,h,style),frames%3==0 ? 34 : 33)) return false;
+                        watchdog.Change(15000,-1);
                     }
                     proc.WaitForExit();
                     if(frames==0 || proc.ExitCode!=0)

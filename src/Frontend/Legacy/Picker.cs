@@ -25,6 +25,7 @@ namespace POE2FilterAudioImage {
             var menu=new DockPanel { Background=SystemColors.WindowBrush };
             var header=new DockPanel { Margin=new Thickness(4) };
             SetDock(sort,Dock.Right);
+            sort.Foreground=SystemColors.WindowTextBrush;
             header.Children.Add(sort);
             query.ToolTip=L.Text("Search","Buscar");
             header.Children.Add(query);

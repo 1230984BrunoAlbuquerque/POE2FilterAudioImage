@@ -5,13 +5,6 @@ using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
 namespace POE2FilterAudioImage {
-    public class Rule {
-        public string Category, Sound;
-        public string Display { get { return ToString(); } }
-        public List<string> Items = new List<string>();
-        public override string ToString() { return Category + " — " + Sound; }
-    }
-
     public static class Filters {
         public static string Folder {
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
