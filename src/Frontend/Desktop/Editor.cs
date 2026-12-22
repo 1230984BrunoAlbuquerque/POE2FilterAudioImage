@@ -74,6 +74,7 @@ namespace POE2FilterAudioImage.Desktop {
                     if(name==null || name==alert.Media) return;
                     Guard(()=>{
                         if(!alert.Once && IsGif(name)) GifTiming.Cycle(Path.Combine(model.Images,name));
+                        if(alert.Animation!=null){alert.Animation=alert.Animation.Copy();alert.Animation.Cycle=0;}
                         alert.Media=name;model.Timing(alert);model.Changed(alert,true);Render();
                     });
                 };
@@ -150,6 +151,12 @@ namespace POE2FilterAudioImage.Desktop {
                 sample.IsChecked=false;
                 visual.Pick(pixel[2],pixel[1],pixel[0]);
             };
+            panel.Children.Add(Button(T("Animation Editor","Editor de animação"),()=>{
+                StopAudio();
+                if(MotionEditor.Edit(window,a,Path.Combine(model.Images,a.Media??""))){
+                    model.Changed(a,true);var offset=page.VerticalOffset;Render();page.ScrollToVerticalOffset(offset);
+                }
+            }));
             panel.Children.Add(visual);
             Range(T("Opacity","Opacidade"),a.Opacity??100,100,v=>{a.Opacity=v;display();model.Changed(a);});
             Title(T("Timing","Duração e transições"));
@@ -173,6 +180,10 @@ namespace POE2FilterAudioImage.Desktop {
             if(!duration.IsEnabled) duration.Opacity=.5;
             fadeIn=Range(T("Fade in","Entrada gradual"),a.FadeIn,3000,v=>{a.FadeIn=v;fit();}," ms");
             fadeOut=Range(T("Fade out","Saída gradual"),a.FadeOut,3000,v=>{a.FadeOut=v;fit();}," ms");
+            if(a.Animation!=null && a.Animation.Tracks[4].Count>0){
+                fadeIn.IsEnabled=fadeOut.IsEnabled=false;
+                panel.Children.Add(Text(T("Opacity keyframes control fades.","Os keyframes de opacidade controlam os fades.")));
+            }
         }
         void StopAudio() {
             model.Test.CloseAll();

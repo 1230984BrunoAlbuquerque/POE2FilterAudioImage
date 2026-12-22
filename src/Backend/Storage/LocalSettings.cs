@@ -28,6 +28,7 @@ namespace POE2FilterAudioImage {
                 if(value==null || value.Alerts==null || value.Paths==null ||
                    value.Alerts.Exists(a=>a==null || string.IsNullOrEmpty(a.Sound) || string.IsNullOrEmpty(a.Media) || !value.Paths.ContainsKey(a.Sound)))
                     throw new InvalidDataException(L.Text("Incomplete settings.","Configurações incompletas."));
+                foreach(var alert in value.Alerts) if(alert.Animation!=null) alert.Animation.Validate();
                 return value;
             }
         }

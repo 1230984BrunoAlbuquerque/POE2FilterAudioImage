@@ -37,6 +37,16 @@ The Images folder accepts PNG, JPEG, BMP, GIF, static or animated WebP, MP4, MOV
 - Use **Play** and **Pause** under the preview for GIFs and videos. Select **Eyedropper** to pause on the original frame, then click a color to apply **Chroma key**. You can also enter a hexadecimal color. Tune tolerance, edge softness and spill removal. The preview stays paused on the sampled frame until you press **Play**. The original file stays unchanged.
 - Choose **Performance diagnostics** to see application CPU usage, peak audio processing time per block, and the last frame interval. CPU usage excludes the game and FFmpeg child processes. To investigate stutters, compare the same preview with the game open, first while monitoring and then paused.
 
+## Animation Editor
+
+Select a saved alert, open **Overlay → Animation Editor** (also available in Legacy), then select **Presets**. Choose Entry, Hold or Exit, pick an effect and click **Apply effect**. For example, combine Corner and Pop on entry, Float during the hold and Fade on exit. Each effect replaces keys on its own tracks within that phase. **Overlay test** plays the draft on your primary screen. **Save** applies it to the alert. **Cancel** discards timeline edits.
+
+- Double-click a timeline row to add a key, drag a diamond to retime it or enter a time in milliseconds and use **+ ◆**. X and Y locate the image center as percentages of the screen. Drag the image to move it, the gold handle to resize and the blue handle to rotate. Scale is relative to the overlay dimensions.
+- Select a key or segment to edit its easing. Drag the two gold handles in **Graph Editor** to adjust the speed curve. Use **F9** for Easy Ease, **Shift+F9** for Ease In and **Ctrl+Shift+F9** for Ease Out. Space toggles playback. Ctrl+C/V copies a key to the selected track and time, Delete removes it and Ctrl+Z/Y undoes or redoes edits.
+- **Length** sets the reference timeline. The alert duration controls actual playback. Fixed timing preserves entry and exit and adjusts the hold. Absolute timing preserves milliseconds. Proportional timing scales the entire timeline. Short alerts compress movements to fit without rewriting saved keys. Enable **Sync with media loops** to restart the animation at each media loop when looping is enabled.
+- Opacity keys replace fades and multiply the overall opacity. Remove all opacity keys to restore fades. Animated alerts can overlap. Alerts without animation retain automatic placement.
+- In **My animations**, enter a name and use **Save as** to store a full timeline. Select a saved preset to apply it, rename, duplicate, delete or export it as a `.poeanim` file. Import adds a preset to the local library. Profiles include the animation of each saved alert.
+
 ## Alert settings
 
 Click a saved alert in the list to load its settings. Changes to the image and controls are applied and saved automatically. Select another alert to switch rules. Each sound has one associated media file, even if it appears in multiple filter categories.

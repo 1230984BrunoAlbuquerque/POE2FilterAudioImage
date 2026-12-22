@@ -27,7 +27,31 @@ namespace POE2FilterAudioImage {
             return Math.Min(ends.Length-1,i<0 ? ~i : i);
         }
 
+        internal static Matrix Transform(Motion motion,double t,double w,double h) {
+            var matrix=Matrix.Identity;
+            double scale=motion.Value(2,t)/100;
+            matrix.Scale(scale,scale);
+            matrix.Rotate(motion.Value(3,t));
+            matrix.Translate((motion.Value(0,t)/100-.5)*w,(motion.Value(1,t)/100-.5)*h);
+            return matrix;
+        }
+
+        internal static Rect Surface(Motion m,Rect screen,double width,double height) {
+            double x0,x1,y0,y1,minScale,maxScale;
+            m.Bounds(0,out x0,out x1);m.Bounds(1,out y0,out y1);m.Bounds(2,out minScale,out maxScale);
+            double radius=Math.Sqrt(width*width+height*height)*maxScale/200+3;
+            var bounds=new Rect(new Point(Math.Floor(x0*screen.Width/100-radius),Math.Floor(y0*screen.Height/100-radius)),
+                new Point(Math.Ceiling(x1*screen.Width/100+radius),Math.Ceiling(y1*screen.Height/100+radius)));
+            bounds.Intersect(screen);
+            return bounds.IsEmpty || bounds.Width<1 || bounds.Height<1 ? new Rect(0,0,1,1) : bounds;
+        }
+
         public void Show(Alert alert,string mediaPath) {
+            alert=alert.Snapshot();
+            var motion=alert.Animation;
+            bool moving=motion!=null && motion.Active;
+            int cycle=moving && alert.Once ? motion.Cycle : 0;
+            int measured=0;
             var area=new Rect(0,0,SystemParameters.PrimaryScreenWidth,SystemParameters.PrimaryScreenHeight);
             var style=alert.Visual ?? new Visual();
             bool explicitSize=style.Width>0 && style.Height>0;
@@ -40,19 +64,38 @@ namespace POE2FilterAudioImage {
             var image=new Image { Stretch=explicitSize && !style.Locked ? Stretch.Fill : Stretch.Uniform,
                 Width=size, Height=targetHeight,HorizontalAlignment=HorizontalAlignment.Center,
                 VerticalAlignment=VerticalAlignment.Center };
-            var viewport=new Grid { ClipToBounds=true };
+            var surface=moving?Surface(motion,area,size,targetHeight):
+                new Rect((area.Width-width)/2,(area.Height-height)/2,width,height);
+            var transform=new MatrixTransform();
+            if(moving) {
+                image.RenderTransformOrigin=new Point(.5,.5);
+                image.RenderTransform=transform;
+            }
+            Action<int> render=ms=>{
+                int actual=System.Threading.Volatile.Read(ref measured);
+                double t=moving?motion.At(ms,alert.Duration,actual>0?actual:cycle):0;
+                if(moving) {
+                    var value=Transform(motion,t,area.Width,area.Height);
+                    value.Translate((area.Width-surface.Width)/2-surface.X,(area.Height-surface.Height)/2-surface.Y);
+                    transform.Matrix=value;
+                }
+                image.Opacity=alert.Alpha(ms,t);
+            };
+            var viewport=new Canvas { ClipToBounds=true };
+            Canvas.SetLeft(image,(surface.Width-size)/2);
+            Canvas.SetTop(image,(surface.Height-targetHeight)/2);
             viewport.Children.Add(image);
             var window=new Window {
                 WindowStyle=WindowStyle.None, AllowsTransparency=true, Background=Brushes.Transparent,
                 ShowActivated=false, ShowInTaskbar=false, Focusable=false, Topmost=true,
-                ResizeMode=ResizeMode.NoResize, Width=width, Height=height, Content=viewport,
-                Left=area.Left+(area.Width-width)/2, Top=area.Top+(area.Height-height)/2
+                ResizeMode=ResizeMode.NoResize, Width=surface.Width, Height=surface.Height, Content=viewport,
+                Left=surface.Left, Top=surface.Top, Tag=moving
             };
-            for(int i=0;i<open.Count+1;i++) {
+            for(int i=0;!moving && i<open.Count+1;i++) {
                 int offset=(i+1)/2*(i%2==0 ? -1 : 1);
                 double x=area.Left+(area.Width-size)/2+offset*(size+4);
                 if(x<area.Left || x+size>area.Right) continue;
-                if(!open.Exists(w=>w.Left<x+size && w.Left+w.Width>x)) { window.Left=x; break; }
+                if(!open.Exists(w=>!object.Equals(w.Tag,true) && w.Left<x+size && w.Left+w.Width>x)) { window.Left=x; break; }
             }
             window.SourceInitialized+=delegate {
                 IntPtr hwnd=new WindowInteropHelper(window).Handle;
@@ -65,14 +108,13 @@ namespace POE2FilterAudioImage {
             window.Closed+=delegate { cancel.Cancel(); timer.Stop(); open.Remove(window); };
             Action<int> planTick=ms=>{
                 int fadeStart=alert.Duration-alert.FadeOut;
-                int wait=ms<alert.FadeIn || ms>=fadeStart ? 16 : fadeStart-ms;
+                int wait=moving || ms<alert.FadeIn || ms>=fadeStart ? 16 : fadeStart-ms;
                 timer.Interval=TimeSpan.FromMilliseconds(Math.Max(1,Math.Min(wait,alert.Duration-ms)));
             };
             timer.Tick+=delegate {
                 int ms=(int)clock.ElapsedMilliseconds;
                 if(ms>=alert.Duration) { window.Close(); return; }
-                double alpha=alert.OpacityAt(ms);
-                if(window.Opacity!=alpha) window.Opacity=alpha;
+                render(ms);
                 planTick(ms);
             };
             open.Add(window);
@@ -90,7 +132,7 @@ namespace POE2FilterAudioImage {
                             if(token.IsCancellationRequested) return;
                             image.Source=frame;
                             if(!clock.IsRunning) {
-                                window.Opacity=alert.OpacityAt(0);
+                                render(0);
                                 window.Show();
                                 clock.Start();
                                 planTick(0);
@@ -99,6 +141,9 @@ namespace POE2FilterAudioImage {
                             last=clock.ElapsedMilliseconds;
                         }),DispatcherPriority.Background);
                         return !token.IsCancellationRequested;
+                    },false,delegate {
+                        if(moving && motion.Sync && alert.Once && next<=int.MaxValue)
+                            System.Threading.Interlocked.CompareExchange(ref measured,(int)next,0);
                     });
                 } catch(Exception e) {
                     if(!token.IsCancellationRequested) window.Dispatcher.BeginInvoke(new Action(delegate {

@@ -368,7 +368,13 @@ class Tests {
                 string error=null;
                 demo.Error=message=>error=message;
                 foreach(string file in new[]{"test.mp4","test.gif","test.webp"}) {
-                    demo.Show(new Alert { Duration=1400,Visual=new Visual { Width=240,Height=136,Key=true }, Once=true },
+                    var animation=Motion.New(1400);
+                    animation.Sync=file=="test.gif";
+                    MotionPreset.Apply(animation,0,0,0);
+                    MotionPreset.Apply(animation,1,4,0);
+                    MotionPreset.Apply(animation,2,2,file=="test.mp4"?0:file=="test.gif"?1:3);
+                    animation.Put(0,0,file=="test.mp4"?24:file=="test.gif"?50:76);
+                    demo.Show(new Alert { Animation=animation, Duration=1400,Visual=new Visual { Width=240,Height=136,Key=true }, Once=true },
                         Path.Combine(examples,file));
                 }
                 var run=new System.Windows.Threading.DispatcherFrame();
@@ -381,7 +387,7 @@ class Tests {
                 };
                 stop.Start();
                 System.Windows.Threading.Dispatcher.PushFrame(run);
-                if(error!=null || peak!=3 || demo.ActiveCount!=0 || ticks<15) throw new Exception("parallel overlay "+error);
+                if(error!=null || peak!=3 || demo.ActiveCount!=0 || ticks<15) throw new Exception("parallel overlay peak="+peak+" active="+demo.ActiveCount+" ticks="+ticks+" "+error);
                 Console.WriteLine("OK: 3 simultaneous overlays, {0} UI ticks",ticks);
             }
             Console.WriteLine("OK: chroma + custom dimensions + profile + search");

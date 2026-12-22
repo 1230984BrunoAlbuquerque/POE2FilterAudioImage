@@ -49,6 +49,7 @@ namespace POE2FilterAudioImage {
                         if(a==null || string.IsNullOrWhiteSpace(a.Sound)) throw new InvalidDataException(L.Text("Invalid rule.","Regra inválida."));
                         ValidateName(a.Media);
                         if(a.Visual!=null) a.Visual.Validate();
+                        if(a.Animation!=null) a.Animation.Validate();
                         foreach(var part in a.Sound.Split('/','\\')) ValidateName(part);
                         string ext=Path.GetExtension(a.Sound).ToLowerInvariant();
                         if((ext!=".mp3" && ext!=".wav") || !sounds.Add(a.Sound) || !IsImage(a.Media) ||
@@ -102,9 +103,14 @@ namespace POE2FilterAudioImage {
         }
 
         public static void Export(string path, List<Alert> alerts, string images) {
+            byte[] json;
+            using(var buffer=new MemoryStream()) {
+                new DataContractJsonSerializer(typeof(List<Alert>)).WriteObject(buffer,alerts);
+                if(buffer.Length>1024*1024) throw new InvalidDataException(L.Text("Profile data exceeds 1 MiB.","Dados do perfil excedem 1 MiB."));
+                json=buffer.ToArray();
+            }
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Create)) {
-                using (var data = zip.CreateEntry("profile.json").Open())
-                    new DataContractJsonSerializer(typeof(List<Alert>)).WriteObject(data, alerts);
+                using (var data = zip.CreateEntry("profile.json").Open()) data.Write(json,0,json.Length);
                 foreach (var name in alerts.Select(a=>a.Media).Distinct(StringComparer.OrdinalIgnoreCase)) {
                     if (name != Path.GetFileName(name) || !IsImage(name)) throw new InvalidDataException();
                     zip.CreateEntryFromFile(Path.Combine(images,name),"images/"+name);

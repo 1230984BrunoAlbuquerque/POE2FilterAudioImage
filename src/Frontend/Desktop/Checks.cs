@@ -29,7 +29,7 @@ namespace POE2FilterAudioImage.Desktop {
                     using(var source=Asset("Doryani.png")) using(var output=File.Create(Path.Combine(dir,file))) source.CopyTo(output);
                 var view=new EditorWindow(dir);
                 view.Exercise(dir);
-                File.WriteAllText("obj/preview-result.txt","OK: isolated settings, draft, replacement, media, profile, tabs, mutex");
+                File.WriteAllText("obj/preview-result.txt","OK: isolated settings, draft, replacement, media, profile, tabs, mutex, motion editor and curves");
                 return 0;
             } catch(Exception e) {File.WriteAllText("obj/preview-result.txt",e.ToString());return 1;}
             finally {Directory.Delete(dir,true);}
@@ -103,17 +103,20 @@ namespace POE2FilterAudioImage.Desktop {
             query.Clear();
             Require(inspector.Children.Count==1 && library.Children.Count==0,"Pinned alert");
             Go(3);
+            model.Selected.Animation=MotionEditor.CheckMotion(model.Selected,dir);
             var path=Path.Combine(dir,"sample.poeprofile");
             Profiles.Export(path,model.Alerts,dir);
             model.Remove();
             Require(model.Import(path,list=>true) && model.Alerts.Count==1,"Profile");
+            Require(model.Alerts.Single().Animation.Tracks[2].Count==3,"Motion profile");
             L.Portuguese=true;
             root.Width=1380;root.Height=710;Go(1);Snapshot(5);
             model.Stop();
             if(preview!=null) preview.Stop();
             var legacy=new MainWindow(dir);
             legacy.Close();
-            Require(LocalSettings.Load(dir).Alerts.Single().Media=="second.png","Legacy compatibility");
+            var restored=LocalSettings.Load(dir).Alerts.Single();
+            Require(restored.Media=="second.png" && restored.Animation!=null,"Legacy compatibility");
         }
     }
 }

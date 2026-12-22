@@ -4,6 +4,13 @@ namespace POE2FilterAudioImage {
         // Older profiles lack this field. Zero is an explicit choice.
         public int? Chance = 100, Opacity = 100;
         public bool Once;
+        public Motion Animation;
+        public Alert Snapshot() {return (Alert)MemberwiseClone();}
+        public double Alpha(int ms,double time) {
+            if(Animation!=null && Animation.Tracks[4].Count>0)
+                return Animation.Value(4,time)*Math.Max(0,Math.Min(100,Opacity??100))/10000;
+            return OpacityAt(ms);
+        }
         public double OpacityAt(int ms) {
             double enter=FadeIn==0 ? 1 : (double)ms/FadeIn;
             double exit=FadeOut==0 ? 1 : (double)(Duration-ms)/FadeOut;

@@ -446,6 +446,11 @@ namespace POE2FilterAudioImage {
             chance.ToolTip=L.Text("0% never shows, 100% always shows. Preview ignores chance.","0% nunca exibe, 100% sempre exibe. A prévia ignora a chance.");
             var opacity=Setting(L.Text("Opacity (%)","Opacidade (%)"),100,100);
             panel.Children.Add(visual);
+            Motion animation=null;
+            Action<Motion> setAnimation=m=>{
+                animation=m;
+                fadeIn.IsEnabled=fadeOut.IsEnabled=m==null || m.Tracks[4].Count==0;
+            };
             bool loadingAlert=false;
             var editNotice=new TextBlock { Height=23,TextTrimming=TextTrimming.CharacterEllipsis,FontWeight=FontWeights.SemiBold };
             panel.Children.Insert(panel.Children.IndexOf(row),editNotice);
@@ -460,11 +465,21 @@ namespace POE2FilterAudioImage {
                     status.Text=L.Text("Check the size, duration and combined fade times.","Confira tamanho, duração e soma dos fades."); return null;
                 }
 
-                return new Alert { Category=r.Category, Sound=r.Sound, Media=(string)media.SelectedItem,
+                return new Alert { Animation=animation, Category=r.Category, Sound=r.Sound, Media=(string)media.SelectedItem,
                     Duration=(int)duration.Value, FadeIn=effectiveIn, FadeOut=effectiveOut,
                     Visual=visual.Value.Copy(), Once=once.IsChecked==true, Opacity=(int)opacity.Value,
                     Size=currentSize, Chance=(int)chance.Value, Sensitivity=(int)sensitivity.Value };
             };
+            ButtonFor(L.Text("Animation Editor","Editor de animação"),delegate {
+                var a=selection();if(a==null)return;
+                stopPreview();
+                if(!MotionEditor.Edit(this,a,Path.Combine(images,a.Media)))return;
+                setAnimation(a.Animation);
+                if(saved.SelectedIndex>=0 && saved.SelectedIndex<alerts.Count){
+                    alerts[saved.SelectedIndex].Animation=animation;
+                    pendingAudio.Add(a.Sound);save();
+                }
+            });
             var previews=new Grid();
             previews.ColumnDefinitions.Add(new ColumnDefinition());
             previews.ColumnDefinitions.Add(new ColumnDefinition());
@@ -515,6 +530,7 @@ namespace POE2FilterAudioImage {
             panel.Children.Add(new TextBlock { Text=L.Text("Select an alert to edit it. Changes are saved automatically.","Selecione um alerta para editar. As alterações são salvas automaticamente."),TextWrapping=TextWrapping.Wrap });
             panel.Children.Add(saved);
             Action<Alert> edit=alert=>{
+                setAnimation(alert.Animation);
                 once.IsChecked=alert.Once;
                 opacity.Value=alert.Opacity ?? 100;
                 media.SelectedItem=alert.Media;
@@ -609,6 +625,7 @@ namespace POE2FilterAudioImage {
                     saved.SelectedIndex=-1;
                     if(active!=null) edit(active);
                     else {
+                        setAnimation(null);
                         chance.Value=100;
                         opacity.Value=100;
                         once.IsChecked=false;
@@ -653,6 +670,8 @@ namespace POE2FilterAudioImage {
                         filters.SelectedItem=previous.Filter;
                     }
                     sounds.SelectedItem=sounds.Items.Cast<Rule>().FirstOrDefault(r=>r.Sound==previous.Sound && r.Category==previous.Category);
+                    var last=alerts.Find(item=>item.Sound==previous.Sound);
+                    setAnimation(last==null?null:last.Animation);
                     once.IsChecked=previous.Once;
                     opacity.Value=previous.Opacity ?? 100;
                     duration.Value=previous.Duration;
