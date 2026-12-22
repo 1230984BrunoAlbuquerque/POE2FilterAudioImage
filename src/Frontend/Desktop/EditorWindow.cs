@@ -203,6 +203,7 @@ namespace POE2FilterAudioImage.Desktop {
             Title(T("General Settings","Configurações gerais"));
             var language=new ComboBox {ItemsSource=new[]{"English (US)","Português (BR)"},SelectedIndex=pt?1:0};
             Row(T("Language","Idioma"),language);
+            Row(WindowsStartup.Label,WindowsStartup.Create(false));
             language.SelectionChanged+=delegate {
                 L.Portuguese=language.SelectedIndex==1;
                 model.Data.Language=pt?"pt-BR":"en-US";model.Schedule();Render();

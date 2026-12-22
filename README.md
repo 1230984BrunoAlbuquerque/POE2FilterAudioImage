@@ -19,6 +19,10 @@ The app reconnects automatically when the game restarts. If you click **Pause mo
 
 The interface defaults to English. To switch to Brazilian Portuguese, select **Português (BR)** under **Language**. The app remembers your preference.
 
+## Start with Windows
+
+Enable **Start with Windows** under **General** or below the language selector in Legacy. The editor you enable opens when you sign in. Both editors share one shortcut in your Windows Startup folder. To switch editors or move the app, uncheck the option and enable it again from the desired executable.
+
 ## Minimize to the notification area
 
 Minimize either editor to hide it from the taskbar. Monitoring keeps its current state. Click the app icon near the Windows clock (check the hidden icons arrow) or launch the app again to restore it. Right-click the icon for **Open** and **Exit**. The window close button still exits the app.

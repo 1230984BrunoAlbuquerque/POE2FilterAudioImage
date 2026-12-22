@@ -104,6 +104,12 @@ class Tests {
             monitor.Check();
             if(monitor.ConnectedPid!=simulated) throw new Exception("reconnect");
             monitor.Pause(true);
+            var startupFolder=Path.Combine(dir,"Startup test");
+            var shortcut=Path.Combine(startupFolder,"POE2FilterAudioImage.lnk");
+            WindowsStartup.SetShortcut(startupFolder,System.Windows.Forms.Application.ExecutablePath,true);
+            if(new FileInfo(shortcut).Length==0) throw new Exception("Startup shortcut");
+            WindowsStartup.SetShortcut(startupFolder,System.Windows.Forms.Application.ExecutablePath,false);
+            if(File.Exists(shortcut)) throw new Exception("Startup shortcut removal");
             var window = new MainWindow(dir);
             if (window.Title!="POE2FilterAudioImage · Legacy") throw new Exception("title");
             var panel=(System.Windows.Controls.StackPanel)((System.Windows.Controls.ScrollViewer)window.Content).Content;
@@ -218,7 +224,7 @@ class Tests {
                 Overlay.FrameAt(900,ends,true)!=1) throw new Exception("loop");
             var editor=new MainWindow(dir);
             var editorPanel=(System.Windows.Controls.StackPanel)((System.Windows.Controls.ScrollViewer)editor.Content).Content;
-            var once=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.CheckBox>(editorPanel.Children));
+            var once=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.CheckBox>(editorPanel.Children),box=>box.Name!="StartWithWindows");
             var editSliders=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.OfType<System.Windows.Controls.Slider>(editorPanel.Children));
             if(once.IsChecked!=true || !editSliders[0].IsEnabled || editSliders[0].Value!=2000 || editSliders[5].Value!=60)
                 throw new Exception("restore loop");

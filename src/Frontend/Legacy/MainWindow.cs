@@ -194,6 +194,7 @@ namespace POE2FilterAudioImage {
             var language=new ComboBox { Name="Language", ItemsSource=new[]{"English (US)","Português (BR)"}, SelectedIndex=L.Portuguese ? 1 : 0 };
             panel.Children.Add(new TextBlock { Text=L.Text("Language","Idioma") });
             panel.Children.Add(language);
+            panel.Children.Add(WindowsStartup.Create(true));
             PreviewMouseWheel+=(sender,e)=>{
                 var element=e.OriginalSource as DependencyObject;
                 while(element is System.Windows.Media.Visual) {

@@ -7,7 +7,7 @@ if (!(Test-Path bin/NAudio.dll) -or (Get-FileHash vendor/NAudio.dll).Hash -ne (G
     Copy-Item vendor/NAudio.dll bin/NAudio.dll -Force
 }
 $coreRefs = @("WindowsBase","PresentationCore") | ForEach-Object { "/r:$fx\WPF\$_.dll" }
-$refs = $coreRefs + '/r:System.Windows.Forms.dll' + "/r:$fx\WPF\PresentationFramework.dll"
+$refs = $coreRefs + '/r:Microsoft.CSharp.dll' + '/r:System.Windows.Forms.dll' + "/r:$fx\WPF\PresentationFramework.dll"
 $common = @('/nologo','/optimize+','/r:bin/NAudio.dll','/r:System.Drawing.dll','/codepage:65001',
     '/r:System.Xaml.dll','/r:System.Runtime.Serialization.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll')
 $core = (Get-ChildItem src/Shared,src/Backend -Recurse -Filter *.cs).FullName
