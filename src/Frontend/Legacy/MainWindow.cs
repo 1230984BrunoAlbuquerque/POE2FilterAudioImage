@@ -485,7 +485,8 @@ namespace POE2FilterAudioImage {
             ButtonFor(L.Text("Animation Editor","Editor de animação"),delegate {
                 var a=selection();if(a==null)return;
                 stopPreview();
-                if(!MotionEditor.Edit(this,a,Path.Combine(images,a.Media)))return;
+                if(!MotionEditor.Edit(this,a,Path.Combine(images,a.Media),()=>saved.SelectedIndex>=0
+                    ? paths[a.Sound] : Path.Combine(Path.GetDirectoryName((string)filters.SelectedItem),a.Sound)))return;
                 setAnimation(a.Animation);
                 if(saved.SelectedIndex>=0 && saved.SelectedIndex<alerts.Count){
                     alerts[saved.SelectedIndex].Animation=animation;

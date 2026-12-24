@@ -87,7 +87,8 @@ namespace POE2FilterAudioImage {
             return bounds.IsEmpty || bounds.Width<1 || bounds.Height<1 ? new Rect(0,0,1,1) : bounds;
         }
 
-        public void Show(Alert alert,string mediaPath) {
+        public void Show(Alert alert,string mediaPath) { Show(alert,mediaPath,null); }
+        internal void Show(Alert alert,string mediaPath,Action onStarted) {
             alert=alert.Snapshot();
             var motion=alert.Animation;
             bool moving=motion!=null && motion.Active;
@@ -173,6 +174,7 @@ namespace POE2FilterAudioImage {
                     clock.Start();
                     planTick(0);
                     timer.Start();
+                    if(onStarted!=null) onStarted();
                 } else {
                     FrameChanges++;
                     LastFrameMs=clock.ElapsedMilliseconds-last;

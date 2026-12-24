@@ -16,6 +16,9 @@ namespace POE2FilterAudioImage {
     internal sealed partial class MotionEditor : Window {
         readonly Alert alert;
         readonly string file;
+        readonly Func<string> resolveAudio;
+        NAudio.Wave.WasapiOut audioPlayer;
+        NAudio.Wave.AudioFileReader audioReader;
         Motion motion;
         readonly Stack<Motion> undo=new Stack<Motion>(),redo=new Stack<Motion>();
         readonly Overlay test=new Overlay();
@@ -63,14 +66,15 @@ namespace POE2FilterAudioImage {
             var t=Label(title);t.Foreground=gold;t.FontSize=17;t.FontWeight=FontWeights.Bold;
             t.Margin=new Thickness(6,14,0,6);options.Children.Add(t);
         }
-        internal static bool Edit(Window owner,Alert a,string path) {
+        internal static bool Edit(Window owner,Alert a,string path,Func<string> audio) {
             if(!File.Exists(path)) throw new FileNotFoundException(T("Choose media first.","Selecione a mídia primeiro."));
-            var editor=new MotionEditor(a,path){Owner=owner};
+            var editor=new MotionEditor(a,path,audio){Owner=owner};
             if(editor.ShowDialog()!=true) return false;
             a.Animation=editor.motion.Active?editor.motion:null;
             return true;
         }
-        internal MotionEditor(Alert source,string path) {
+        internal MotionEditor(Alert source,string path,Func<string> audio=null) {
+            resolveAudio=audio;
             alert=source.Snapshot();file=path;
             mediaCycle=alert.Animation==null?0:alert.Animation.Cycle;
             motion=alert.Animation==null?Motion.New(alert.Duration):alert.Animation.Copy();
@@ -85,14 +89,20 @@ namespace POE2FilterAudioImage {
                 Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(stream));
             var root=new DockPanel {Margin=new Thickness(6)};Content=root;
             var footer=new DockPanel();
-            var actions=Strip(Btn(T("Overlay test","Testar overlay"),Test),Btn(T("Cancel","Cancelar"),Close),
-                Btn(T("Save","Salvar"),()=>{
+            var actions=new StackPanel {Orientation=Orientation.Horizontal};
+            actions.Children.Add(Btn(T("Overlay test","Testar overlay"),()=>Test(false)));
+            actions.Children.Add(Btn(T("Overlay test with audio","Testar overlay com áudio"),()=>Test(true)));
+            actions.Children.Add(Btn(T("Cancel","Cancelar"),Close));
+            actions.Children.Add(Btn(T("Save","Salvar"),()=>{
                     CommitFields();
                     if(motion.Active && motion.Sync && alert.Once && ends==null)
                         throw new InvalidOperationException(T("Wait for the media preview before syncing.","Aguarde a prévia da mídia antes de sincronizar."));
                     motion.Validate();DialogResult=true;
                 }));
-            actions.Width=430;
+            foreach(Button button in actions.Children) {
+                button.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
+                button.MinWidth=button.DesiredSize.Width+28;
+            }
             DockPanel.SetDock(actions,Dock.Right);footer.Children.Add(actions);footer.Children.Add(notice);
             DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
             var scroll=new ScrollViewer {Content=options,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
@@ -118,12 +128,34 @@ namespace POE2FilterAudioImage {
                 if(elapsed>=alert.Duration) Pause();
                 Paint();
             };
-            test.Error=message=>notice.Text=message;
-            Closed+=delegate {disposed=true;Pause();test.CloseAll();};
+            test.Error=message=>{ReleaseSound();notice.Text=message;notice.ToolTip=message;};
+            Closed+=delegate {disposed=true;Pause();test.CloseAll();ReleaseSound();};
             Loaded+=delegate {Refresh();LoadFrames();};
         }
-        void Test(){
-            Pause();Paint();test.CloseAll();var copy=alert.Snapshot();copy.Animation=motion.Copy();test.Show(copy,file);
+        void ReleaseSound() {
+            var old=audioPlayer;audioPlayer=null;
+            var reader=audioReader;audioReader=null;
+            try { if(old!=null) old.Dispose(); }
+            finally { if(reader!=null) reader.Dispose(); }
+        }
+        void Test(bool withAudio) {
+            Pause();Paint();test.StopAll();ReleaseSound();
+            var copy=alert.Snapshot();
+            copy.Animation=motion.Copy();
+            if(!withAudio) {test.Show(copy,file);return;}
+            string path=resolveAudio==null?null:resolveAudio();
+            if(!File.Exists(path)) throw new FileNotFoundException(T("Choose an available alert sound.","Selecione um som de alerta disponível."));
+            try {
+                audioReader=new NAudio.Wave.AudioFileReader(path);
+                var current=audioPlayer=new NAudio.Wave.WasapiOut(NAudio.CoreAudioApi.AudioClientShareMode.Shared,false,50);
+                current.PlaybackStopped+=(s,e)=>Dispatcher.BeginInvoke(new Action(delegate {
+                    if(current!=audioPlayer) return;
+                    ReleaseSound();
+                    if(e.Exception!=null) notice.Text=e.Exception.Message;
+                }));
+                current.Init(audioReader);
+                test.Show(copy,file,()=>{if(current==audioPlayer) current.Play();});
+            } catch {ReleaseSound();throw;}
         }
         void Pause(){timer.Stop();watch.Stop();play.Content=T("Play","Reproduzir");}
         void Play(){
@@ -171,6 +203,7 @@ namespace POE2FilterAudioImage {
         }
         MotionKey clipboard;
         void Keys(object sender,KeyEventArgs e) {
+            if(adjusting) {e.Handled=true;return;}
             if(e.OriginalSource is TextBox || Keyboard.FocusedElement is TextBox) return;
             bool ctrl=(Keyboard.Modifiers&ModifierKeys.Control)!=0;
             bool shift=(Keyboard.Modifiers&ModifierKeys.Shift)!=0;

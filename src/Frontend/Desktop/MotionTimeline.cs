@@ -91,6 +91,58 @@ namespace POE2FilterAudioImage {
             if(n==motion.Length && a==motion.Entry && b==motion.Exit)return;
             Mark();motion.Length=n;motion.Entry=a;motion.Exit=b;Refresh();
         }
+        bool adjusting,adjusted;
+        double previousX,adjustValue;
+        int adjustTime;
+
+        void BeginAdjustment(int index,double x) {
+            rail.Focus();
+            Pause();
+            previousX=x;
+            adjustTime=ms;
+            adjustValue=motion.Value(index,ms);
+            adjusting=true;
+            adjusted=false;
+        }
+        void Adjust(int index,double x,ModifierKeys modifiers) {
+            if(!adjusting) return;
+            double distance=x-previousX;
+            if(distance==0 || (!adjusted && Math.Abs(distance)<SystemParameters.MinimumHorizontalDragDistance)) return;
+            previousX=x;
+            double rate=(modifiers&ModifierKeys.Shift)!=0 ? .1 :
+                (modifiers&ModifierKeys.Control)!=0 ? 10 : 1;
+            double step=index<2 ? .1 : 1;
+            if(!adjusted) {
+                if(motion.Tracks[index].Count>=1024 && !motion.Tracks[index].Any(k=>k.Time==adjustTime))
+                    throw new InvalidOperationException("1024 keyframes");
+                Mark();
+                adjusted=true;
+            }
+            track=index;
+            adjustValue=motion.Put(index,adjustTime,Math.Round(adjustValue+distance*step*rate,2)).Value;
+            Paint();
+        }
+        void AttachAdjustment(TextBlock label,int index) {
+            label.Cursor=Cursors.SizeWE;
+            label.Background=Brushes.Transparent;
+            label.ToolTip=T("Drag horizontally · Shift for precision · Ctrl for speed",
+                "Arraste na horizontal · Shift para precisão · Ctrl para acelerar");
+            label.MouseLeftButtonDown+=(s,e)=>{
+                if(!label.CaptureMouse()) return;
+                BeginAdjustment(index,e.GetPosition(this).X);
+                e.Handled=true;
+            };
+            label.MouseMove+=(s,e)=>{
+                if(!label.IsMouseCaptured) return;
+                if(e.LeftButton!=MouseButtonState.Pressed) {label.ReleaseMouseCapture();return;}
+                Safe(()=>Adjust(index,e.GetPosition(this).X,Keyboard.Modifiers));
+            };
+            label.MouseLeftButtonUp+=(s,e)=>{
+                if(label.IsMouseCaptured) label.ReleaseMouseCapture();
+                e.Handled=true;
+            };
+            label.LostMouseCapture+=delegate {adjusting=false;};
+        }
         void BuildOptions(){
             Section(T("Transform","Transformação"));
             options.Children.Add(Strip(Label(T("Time (ms)","Tempo (ms)")),timeBox));
@@ -101,7 +153,7 @@ namespace POE2FilterAudioImage {
                 var row=new DockPanel();
                 var button=Btn("+ ◆",()=>Add(index));button.Width=60;
                 DockPanel.SetDock(button,Dock.Right);row.Children.Add(button);
-                var title=Label(names[i]);title.Width=125;row.Children.Add(title);row.Children.Add(field);
+                var title=Label(names[i]);title.Width=125;AttachAdjustment(title,index);row.Children.Add(title);row.Children.Add(field);
                 options.Children.Add(row);Numeric(field,()=>Add(index));
             }
             Section(T("Graph Editor","Editor de curvas"));

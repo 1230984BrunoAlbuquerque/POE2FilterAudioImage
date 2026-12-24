@@ -153,7 +153,7 @@ namespace POE2FilterAudioImage.Desktop {
             };
             panel.Children.Add(Button(T("Animation Editor","Editor de animação"),()=>{
                 StopAudio();
-                if(MotionEditor.Edit(window,a,Path.Combine(model.Images,a.Media??""))){
+                if(MotionEditor.Edit(window,a,Path.Combine(model.Images,a.Media??""),()=>model.Audio(a))){
                     model.Changed(a,true);var offset=page.VerticalOffset;Render();page.ScrollToVerticalOffset(offset);
                 }
             }));
