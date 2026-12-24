@@ -18,7 +18,7 @@ namespace POE2FilterAudioImage {
         volatile bool cancelled;
         [System.Runtime.InteropServices.DllImport("kernel32.dll",SetLastError=true)]
         static extern bool GetNamedPipeClientProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe,out uint id);
-        internal event Action<string> Opened;
+        internal event Action<string,long> Opened;
         internal event Action Ready;
         internal string Failure;
         internal bool Denied, Elevated;
@@ -119,7 +119,7 @@ namespace POE2FilterAudioImage {
                     if(index<0 || index>=Files.Length) throw new InvalidDataException();
                     if(read) Reads++; else Opens++;
                     if(watcher==null) {
-                        if(!read && Opened!=null) Opened(Files[index]);
+                        if(!read && Opened!=null) Opened(Files[index],long.Parse(fields[2])/TimeSpan.TicksPerMillisecond);
                         continue;
                     }
                     Add(DateTime.FromFileTime(long.Parse(fields[2])),(read?"READ ":"OPEN ")+Files[index]);

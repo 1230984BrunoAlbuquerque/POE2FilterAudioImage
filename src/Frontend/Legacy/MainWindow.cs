@@ -226,6 +226,8 @@ namespace POE2FilterAudioImage {
                 try { overlay.Show(alert,Path.Combine(images,alert.Media)); }
                 catch(Exception e) { status.Text=e.Message; }
             });
+            monitor.SelectedFilter=()=>filters.SelectedItem as string;
+            monitor.FilterRules=()=>sounds.Items.Cast<Rule>();
             monitor.PreparingOverlay+=overlay.Prepare;
             monitor.ReleaseOverlay+=overlay.CloseAll;
             monitor.SelectMethod(initial!=null && initial.UseEtw);

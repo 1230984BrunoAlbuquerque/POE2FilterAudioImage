@@ -106,7 +106,7 @@ internal static class Collector {
                 done.Set();
             }){IsBackground=true};
             worker.Start();
-            while(!done.WaitOne(opensOnly?100:500) && !game.HasExited) {
+            while(!done.WaitOne(opensOnly?50:500) && !game.HasExited) {
                 if(opensOnly) ControlTraceW(handle,null,props,3);
             }
         } finally {

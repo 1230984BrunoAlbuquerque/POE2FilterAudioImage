@@ -23,6 +23,10 @@ namespace POE2FilterAudioImage {
         public GameMonitor(Action<string> state,Action<string,double> match) {
             status=state; detected=match;
             timer.Tick+=delegate { Poll(); };
+            pendingOpens.Tick+=delegate {
+                pendingOpens.Stop();
+                if(loadGuard!=null) loadGuard.Drain();
+            };
             detector.Match+=(name,score)=>{
                 var current=session;
                 dispatcher.BeginInvoke(new Action(delegate {
@@ -37,6 +41,49 @@ namespace POE2FilterAudioImage {
         readonly Dictionary<string,Tuple<Alert,string>> rules=new Dictionary<string,Tuple<Alert,string>>();
         readonly Dictionary<string,string> mapped=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         FileProbe probe;
+        readonly DispatcherTimer pendingOpens=new DispatcherTimer(DispatcherPriority.Background);
+        FilterLoadGuard loadGuard;
+        internal Func<string> SelectedFilter {get;set;}
+        internal Func<IEnumerable<Rule>> FilterRules {get;set;}
+        string watchedFilter;
+
+        void WatchOpens(int found,bool elevate) {
+            var paths=new HashSet<string>(mapped.Keys,StringComparer.OrdinalIgnoreCase);
+            var filter=watchedFilter=SelectedFilter==null?null:SelectedFilter();
+            if(paths.Count<4096 && !string.IsNullOrEmpty(filter) && !filter.StartsWith(@"\\") &&
+               string.Equals(Path.GetExtension(filter),".filter",StringComparison.OrdinalIgnoreCase) && File.Exists(filter)) {
+                filter=Path.GetFullPath(filter);
+                // With only one configured alert, other sounds in this same filter
+                // provide evidence of a bulk load. They can never trigger an overlay.
+                if(paths.Count<3 && FilterRules!=null) {
+                    try {
+                        foreach(var rule in FilterRules()) {
+                            var path=Path.GetFullPath(Path.Combine(Path.GetDirectoryName(filter),rule.Sound));
+                            if(File.Exists(path)) paths.Add(path);
+                            if(paths.Count>=12) break;
+                        }
+                    } catch(IOException) {} catch(UnauthorizedAccessException) {}
+                }
+            } else filter=null;
+            var guard=loadGuard=new FilterLoadGuard(paths.Count,OpenFile);
+            if(filter!=null) paths.Add(filter);
+            var current=probe=new FileProbe(paths.ToArray());
+            current.Opened+=(path,ms)=>dispatcher.BeginInvoke(new Action(delegate {
+                if(probe!=current) return;
+                if(StringComparer.OrdinalIgnoreCase.Equals(filter,path)) guard.FilterOpened(ms);
+                else guard.Open(path,ms);
+                pendingOpens.Stop();
+                if(guard.Pending && probe==current) {
+                    pendingOpens.Interval=TimeSpan.FromMilliseconds(guard.Window+30);
+                    pendingOpens.Start();
+                }
+            }));
+            current.Ready+=()=>dispatcher.BeginInvoke(new Action(delegate {
+                if(probe==current) status("ETW · PoE 2 · PID "+pid);
+            }));
+            status(L.Text("ETW · Starting collector…","ETW · Iniciando coletor…"));
+            StartCollector(current,found,elevate);
+        }
         internal Action<FileProbe,int,bool> StartCollector=(p,id,admin)=>p.Start(id,admin);
         internal event Action<string> FellBack;
         internal event Action StartingEtw;
@@ -68,6 +115,8 @@ namespace POE2FilterAudioImage {
                 detected(sound,double.NaN);
         }
         void ConnectFiles(int found) {
+            if(probe!=null && SelectedFilter!=null &&
+               !StringComparer.OrdinalIgnoreCase.Equals(watchedFilter,SelectedFilter())) Disconnect();
             bool elevate=false;
             if(probe!=null && pid==found) {
                 if(!probe.Ended) return;
@@ -86,15 +135,7 @@ namespace POE2FilterAudioImage {
             try {
                 pid=found;
                 foreach(var pair in rules) mapped[pair.Value.Item2]=pair.Key;
-                var current=probe=new FileProbe(mapped.Keys.ToArray());
-                current.Opened+=path=>dispatcher.BeginInvoke(new Action(delegate {
-                    if(probe==current) OpenFile(path);
-                }));
-                current.Ready+=()=>dispatcher.BeginInvoke(new Action(delegate {
-                    if(probe==current) status("ETW · PoE 2 · PID "+pid);
-                }));
-                status(L.Text("ETW · Starting collector…","ETW · Iniciando coletor…"));
-                StartCollector(current,pid,elevate);
+                WatchOpens(found,elevate);
             } catch(Exception e) { Fallback(e.Message); }
         }
         public void Add(Alert alert,string path) {
@@ -122,6 +163,7 @@ namespace POE2FilterAudioImage {
             else { timer.Start(); if(Locate==null) Poll(); else Check(); }
         }
         void Disconnect() {
+            pendingOpens.Stop();loadGuard=null;
             if(probe!=null) { probe.Dispose(); probe=null; }
             mapped.Clear();
             if(session!=null) session.Stop();

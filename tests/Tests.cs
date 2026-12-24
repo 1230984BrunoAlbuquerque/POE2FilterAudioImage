@@ -26,6 +26,36 @@ class Tests {
         Console.WriteLine("OK: four embedded XAML views and their view models");
     }
 
+    static void CheckFilterLoading() {
+        var seen=new List<string>();
+        var guard=new FilterLoadGuard(8,seen.Add);
+        guard.FilterOpened(1000);
+        for(int i=0;i<8;i++) guard.Open(i+".wav",1100+150*i);
+        guard.Drain();
+        if(seen.Count!=0) throw new Exception("Login preload with filter");
+        guard.Open("first.wav",3000);
+        guard.Drain();
+        if(seen.Count!=1) throw new Exception("First drop after login");
+        seen.Clear();
+        for(int i=0;i<8;i++) guard.Open(i+".wav",8000+i*25);
+        guard.Drain();
+        if(seen.Count!=0) throw new Exception("Unmarked preload");
+        for(int i=0;i<5;i++) guard.Open("repeat.wav",10000+i*10);
+        guard.Drain();
+        if(seen.Count!=5) throw new Exception("Repeated opens were lost");
+        seen.Clear();
+        guard.Open("a",12000);guard.Open("b",12010);guard.Open("c",12300);
+        guard.Drain();
+        if(string.Join(",",seen)!="a,b,c") throw new Exception("Normal drops in delayed batch");
+        seen.Clear();
+        guard=new FilterLoadGuard(2,seen.Add);
+        guard.Open("a",1);guard.Open("b",3);guard.Drain();
+        if(seen.Count!=0) throw new Exception("Two-file preload");
+        guard=new FilterLoadGuard(1,seen.Add);
+        guard.FilterOpened(0);guard.Open("a",100);guard.Open("a",4000);
+        if(seen.Count!=1) throw new Exception("Single sound reload");
+        Console.WriteLine("OK: ETW login, reload, unmarked preload, repeated and overlapping drops");
+    }
     static void CheckDetectionModes(string wav) {
         if(Filters.SafeSound(@"..\outside.wav") || Filters.SafeSound(@"\\host\share\x.wav") ||
             Filters.SafeSound(@"C:\x.wav") || Filters.SafeSound("NUL.mp3") || !Filters.SafeSound(@"sounds\drop.wav"))
@@ -91,6 +121,7 @@ class Tests {
         Console.WriteLine("OK: ETW synthetic create/read/close, reuse, truncated events, v0/v1 x86/x64");
     }
     [STAThread] static void Main() {
+        CheckFilterLoading();
         CheckFileProbe();
             var burst=Environment.GetEnvironmentVariable("POE_OVERLAY_BURST");
             if(!string.IsNullOrEmpty(burst)) {
