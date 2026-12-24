@@ -168,7 +168,7 @@ namespace POE2FilterAudioImage.Desktop {
             return true;
         }
         internal void Stop() {
-            Delay.Stop();Monitor.Pause(true);Live.CloseAll();Test.CloseAll();
+            Delay.Stop();Monitor.Shutdown();Live.CloseAll();Test.CloseAll();
         }
     }
 }

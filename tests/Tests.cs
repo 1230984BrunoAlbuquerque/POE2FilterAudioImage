@@ -83,6 +83,16 @@ class Tests {
         active.Ended=true;
         monitor.Check();
         if(!active.Elevated || starts!=3) throw new Exception("ETW elevation retry");
+        monitor.Pause(true);
+        monitor.Pause(false);
+        monitor.SelectMethod(false);
+        monitor.SelectMethod(true);
+        monitor.Check();
+        monitor.Locate=()=>0;
+        monitor.Check();
+        monitor.Locate=()=>456;
+        monitor.Check();
+        if(starts!=3 || !monitor.UseEtw) throw new Exception("ETW session lost after resume or PID change");
         active.Failure="permission declined";
         active.Ended=true;
         monitor.Check();

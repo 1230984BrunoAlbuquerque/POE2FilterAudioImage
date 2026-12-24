@@ -300,7 +300,7 @@ namespace POE2FilterAudioImage {
                     current.Play();
                 } catch { stopPreview(); throw; }
             };
-            Closed+=delegate { stopPreview(); monitor.Pause(true); overlay.CloseAll(); };
+            Closed+=delegate { stopPreview(); monitor.Shutdown(); overlay.CloseAll(); };
             var filterHeader=new DockPanel { Margin=new Thickness(0,6,0,4) };
             var scan=new Button { Content=L.Text("↻ Refresh filters","↻ Atualizar filtros"), Padding=new Thickness(8,4,8,4) };
             DockPanel.SetDock(scan,Dock.Right);

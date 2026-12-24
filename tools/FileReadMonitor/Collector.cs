@@ -82,6 +82,7 @@ internal static class Collector {
         IntPtr target=Marshal.AllocHGlobal(4), descriptor=Marshal.AllocHGlobal(16);
         ulong handle=0,consumer=ulong.MaxValue;
         bool started=false;
+        Thread worker=null;
         try {
             Marshal.Copy(new byte[1144],0,props,1144);
             Marshal.WriteInt32(props,0,1144);
@@ -101,7 +102,7 @@ internal static class Collector {
             consumer=OpenTraceW(ref log);
             if(consumer==ulong.MaxValue) Check((uint)Marshal.GetLastWin32Error());
             output.WriteLine("READY");
-            var worker=new Thread(delegate() {
+            worker=new Thread(delegate() {
                 ProcessTrace(new[]{consumer},1,IntPtr.Zero,IntPtr.Zero);
                 done.Set();
             }){IsBackground=true};
@@ -112,6 +113,7 @@ internal static class Collector {
         } finally {
             if(started) ControlTraceW(handle,null,props,1);
             if(consumer!=ulong.MaxValue) CloseTrace(consumer);
+            if(worker!=null && !worker.Join(5000)) Environment.Exit(6);
             Marshal.FreeHGlobal(target);
             Marshal.FreeHGlobal(descriptor);
             Marshal.FreeHGlobal(logger);
@@ -128,46 +130,53 @@ internal static class Collector {
                 pipe.Connect(5000);
                 output=new StreamWriter(pipe,new UTF8Encoding(false)){AutoFlush=true};
                 var input=new BinaryReader(pipe);
-                var reader=new Thread(delegate() {
-                    try {
-                        // Negative PID selects OPEN-only delivery. Positive PID includes diagnostic reads.
-                        int target=input.ReadInt32();
-                        opensOnly=target<0;
-                        pid=Math.Abs(target);
-                        int count=input.ReadInt32();
-                        if(count<1 || count>4096) return;
-                        for(int i=0;i<count;i++) {
-                            int size=input.ReadInt32();
-                            if(size<4 || size>32768) return;
-                            string path=Encoding.UTF8.GetString(input.ReadBytes(size));
-                            if(path.Length<4 || path[1]!=':' || path[2]!='\\') return;
-                            var drive=new StringBuilder(1024);
-                            if(QueryDosDevice(path.Substring(0,2),drive,1024)!=0)
-                                files[drive.ToString()+path.Substring(2)]=i;
-                        }
-                        if(files.Count==0) return;
-                        ready.Set();
-                        pipe.ReadAsync(new byte[1],0,1).Wait();
-                    } catch {} finally {done.Set();}
-                }){IsBackground=true};
-                reader.Start();
-                if(WaitHandle.WaitAny(new WaitHandle[]{ready,done},10000)!=0) return 2;
-                try {
-                    using(var game=Process.GetProcessById(pid)) {
-                        if(!System.Text.RegularExpressions.Regex.IsMatch(game.ProcessName,
-                            @"^PathOfExile(2Steam|2|Steam|_x64Steam|_x64|Epic|EGS)?$",System.Text.RegularExpressions.RegexOptions.IgnoreCase)) {
-                            output.WriteLine("ERROR Invalid PoE 2 process");
-                            return 3;
-                        }
-                        Trace(game);
+                while(true) {
+                    done.Reset();
+                    files.Clear();
+                    opened.Clear();
+                    // Negative PID selects OPEN-only delivery. Positive PID includes diagnostic reads.
+                    int target=input.ReadInt32();
+                    opensOnly=target<0;
+                    pid=Math.Abs(target);
+                    int count=input.ReadInt32();
+                    if(count<1 || count>4096) return 2;
+                    for(int i=0;i<count;i++) {
+                        int size=input.ReadInt32();
+                        if(size<4 || size>32768) return 2;
+                        string path=Encoding.UTF8.GetString(input.ReadBytes(size));
+                        if(path.Length<4 || path[1]!=':' || path[2]!='\\') return 2;
+                        var drive=new StringBuilder(1024);
+                        if(QueryDosDevice(path.Substring(0,2),drive,1024)!=0)
+                            files[drive.ToString()+path.Substring(2)]=i;
                     }
-                } catch(System.ComponentModel.Win32Exception e) {
-                    output.WriteLine((e.NativeErrorCode==5 || e.NativeErrorCode==1314)?"DENIED":"ERROR "+e.Message);
-                    return 4;
-                } catch(Exception e) { output.WriteLine("ERROR "+e.Message); return 4; }
+                    if(files.Count==0) return 2;
+                    output.WriteLine("BEGIN");
+                    // A zero byte stops only this trace. EOF ends the helper.
+                    bool idle=false;
+                    var reader=new Thread(delegate() {
+                        try { idle=input.ReadByte()==0; }
+                        catch(IOException) {} catch(ObjectDisposedException) {}
+                        finally {done.Set();}
+                    }){IsBackground=true};
+                    reader.Start();
+                    try {
+                        using(var game=Process.GetProcessById(pid)) {
+                            if(!System.Text.RegularExpressions.Regex.IsMatch(game.ProcessName,
+                                @"^PathOfExile(2Steam|2|Steam|_x64Steam|_x64|Epic|EGS)?$",System.Text.RegularExpressions.RegexOptions.IgnoreCase)) {
+                                output.WriteLine("ERROR Invalid PoE 2 process");
+                                return 3;
+                            }
+                            Trace(game);
+                        }
+                    } catch(System.ComponentModel.Win32Exception e) {
+                        output.WriteLine((e.NativeErrorCode==5 || e.NativeErrorCode==1314)?"DENIED":"ERROR "+e.Message);
+                        return 4;
+                    } catch(Exception e) { output.WriteLine("ERROR "+e.Message); return 4; }
+                    if(!opensOnly) return 0;
+                    reader.Join();
+                    if(!idle) return 0;
+                }
             }
-            return 0;
         } catch {return 5;}
     }
-    static readonly ManualResetEvent ready=new ManualResetEvent(false);
 }

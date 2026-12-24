@@ -53,7 +53,31 @@ namespace POE2FilterAudioImage {
             if(Log.Count<256) Log.Enqueue(time.ToString("HH:mm:ss.fff")+"  "+message);
             else System.Threading.Interlocked.Increment(ref Dropped);
         }
+        readonly BlockingCollection<Tuple<FileProbe,int>> commands=new BlockingCollection<Tuple<FileProbe,int>>();
+        readonly ConcurrentQueue<FileProbe> pending=new ConcurrentQueue<FileProbe>();
+        internal void Configure(FileProbe target,int pid) {
+            try { commands.Add(Tuple.Create(target,pid)); }
+            catch(InvalidOperationException) { if(!Ended) throw; }
+        }
+        void SendCommands() {
+            try {
+                var writer=new BinaryWriter(pipe);
+                foreach(var command in commands.GetConsumingEnumerable()) {
+                    if(command.Item1==null) { writer.Write((byte)0); writer.Flush(); continue; }
+                    pending.Enqueue(command.Item1);
+                    writer.Write(watcher==null?-command.Item2:command.Item2);
+                    writer.Write(command.Item1.Files.Length);
+                    foreach(var path in command.Item1.Files) {
+                        var bytes=Encoding.UTF8.GetBytes(path);
+                        writer.Write(bytes.Length);
+                        writer.Write(bytes);
+                    }
+                    writer.Flush();
+                }
+            } catch(Exception) { pipe.Dispose(); }
+        }
         internal void Start(int pid,bool admin) {
+            Configure(this,pid);
             Elevated=admin;
             string token=Guid.NewGuid().ToString("N");
             pipe=new NamedPipeServerStream("POE2Read-"+token,PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous);
@@ -89,25 +113,23 @@ namespace POE2FilterAudioImage {
                 uint client;
                 if(!GetNamedPipeClientProcessId(pipe.SafePipeHandle,out client) || client!=child.Id || child.HasExited)
                     throw new IOException("Unexpected collector process");
-                var writer=new BinaryWriter(pipe);
-                writer.Write(watcher==null?-pid:pid);
-                writer.Write(Files.Length);
-                foreach(var path in Files) {
-                    var bytes=Encoding.UTF8.GetBytes(path);
-                    writer.Write(bytes.Length);
-                    writer.Write(bytes);
-                }
-                writer.Flush();
+                var sender=new System.Threading.Thread(SendCommands){IsBackground=true};
+                sender.Start();
+                FileProbe active=null;
                 var input=new StreamReader(pipe);
                 string line;
                 while((line=await input.ReadLineAsync())!=null) {
+                    if(line=="BEGIN") {
+                        if(!pending.TryDequeue(out active)) throw new InvalidDataException();
+                        continue;
+                    }
                     if(line=="DENIED") {
                         Denied=true;
                         Failure=L.Text("Access denied","Acesso negado");
                         Add(DateTime.Now,"ETW "+Failure);
                         continue;
                     }
-                    if(line=="READY" && Ready!=null) Ready();
+                    if(line=="READY" && active!=null && active.Ready!=null) active.Ready();
                     if(line.StartsWith("ERROR ")) Failure=line.Substring(6);
                     var fields=line.Split(' ');
                     if(fields.Length!=3 || (fields[0]!="12" && fields[0]!="15")) {
@@ -116,10 +138,10 @@ namespace POE2FilterAudioImage {
                     }
                     int index=int.Parse(fields[1]);
                     bool read=fields[0]=="15";
-                    if(index<0 || index>=Files.Length) throw new InvalidDataException();
+                    if(index<0 || active==null || index>=active.Files.Length) throw new InvalidDataException();
                     if(read) Reads++; else Opens++;
                     if(watcher==null) {
-                        if(!read && Opened!=null) Opened(Files[index],long.Parse(fields[2])/TimeSpan.TicksPerMillisecond);
+                        if(!read && active.Opened!=null) active.Opened(active.Files[index],long.Parse(fields[2])/TimeSpan.TicksPerMillisecond);
                         continue;
                     }
                     Add(DateTime.FromFileTime(long.Parse(fields[2])),(read?"READ ":"OPEN ")+Files[index]);
@@ -130,8 +152,9 @@ namespace POE2FilterAudioImage {
                     Add(DateTime.Now,"ETW "+Failure);
                 } }
             finally {
-                pipe.Dispose();
                 Ended=true;
+                commands.CompleteAdding();
+                pipe.Dispose();
                 if(child!=null) {
                     try { child.WaitForExit(5000); } catch(InvalidOperationException) {}
                     child.Dispose();

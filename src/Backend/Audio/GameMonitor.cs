@@ -40,7 +40,7 @@ namespace POE2FilterAudioImage {
         }
         readonly Dictionary<string,Tuple<Alert,string>> rules=new Dictionary<string,Tuple<Alert,string>>();
         readonly Dictionary<string,string> mapped=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-        FileProbe probe;
+        FileProbe probe,authorized;
         readonly DispatcherTimer pendingOpens=new DispatcherTimer(DispatcherPriority.Background);
         FilterLoadGuard loadGuard;
         internal Func<string> SelectedFilter {get;set;}
@@ -82,7 +82,12 @@ namespace POE2FilterAudioImage {
                 if(probe==current) status("ETW · PoE 2 · PID "+pid);
             }));
             status(L.Text("ETW · Starting collector…","ETW · Iniciando coletor…"));
+            if(authorized!=null && !authorized.Ended) {
+                authorized.Configure(current,found);
+                return;
+            }
             StartCollector(current,found,elevate);
+            if(elevate) authorized=current;
         }
         internal Action<FileProbe,int,bool> StartCollector=(p,id,admin)=>p.Start(id,admin);
         internal event Action<string> FellBack;
@@ -119,10 +124,11 @@ namespace POE2FilterAudioImage {
                !StringComparer.OrdinalIgnoreCase.Equals(watchedFilter,SelectedFilter())) Disconnect();
             bool elevate=false;
             if(probe!=null && pid==found) {
-                if(!probe.Ended) return;
-                elevate=probe.Denied && !probe.Elevated;
+                var transport=authorized ?? probe;
+                if(!transport.Ended) return;
+                elevate=transport.Denied && !transport.Elevated;
                 if(!elevate) {
-                    Fallback(probe.Failure ?? L.Text("Collector stopped","Coletor encerrado"));
+                    Fallback(transport.Failure ?? L.Text("Collector stopped","Coletor encerrado"));
                     return;
                 }
             }
@@ -162,9 +168,18 @@ namespace POE2FilterAudioImage {
             if(value) { timer.Stop(); Disconnect(); if(ReleaseOverlay!=null) ReleaseOverlay(); status(L.Text("Paused","Pausado")); }
             else { timer.Start(); if(Locate==null) Poll(); else Check(); }
         }
+        internal void Shutdown() {
+            Pause(true);
+            if(authorized!=null) { authorized.Dispose(); authorized=null; }
+        }
         void Disconnect() {
             pendingOpens.Stop();loadGuard=null;
-            if(probe!=null) { probe.Dispose(); probe=null; }
+            if(probe!=null) {
+                if(authorized==null) probe.Dispose();
+                else if(!authorized.Ended) authorized.Configure(null,0);
+                probe=null;
+            }
+            if(authorized!=null && authorized.Ended) authorized=null;
             mapped.Clear();
             if(session!=null) session.Stop();
             session=null;
