@@ -38,7 +38,9 @@ namespace POE2FilterAudioImage {
             var created=new List<string>();
             var comparer=StringComparer.OrdinalIgnoreCase;
             try {
+                if(new FileInfo(path).Length>300L*1024*1024) throw new InvalidDataException("Profile exceeds 300 MiB.");
                 using(var zip=ZipFile.OpenRead(path)) {
+                    if(zip.Entries.Count>2001) throw new InvalidDataException("Too many profile entries.");
                     List<Alert> rules;
                     using(var json=new MemoryStream(ReadEntry(zip.GetEntry("profile.json"),1024*1024)))
                         rules=(List<Alert>)new DataContractJsonSerializer(typeof(List<Alert>)).ReadObject(json);
@@ -52,7 +54,7 @@ namespace POE2FilterAudioImage {
                         if(a.Animation!=null) a.Animation.Validate();
                         foreach(var part in a.Sound.Split('/','\\')) ValidateName(part);
                         string ext=Path.GetExtension(a.Sound).ToLowerInvariant();
-                        if((ext!=".mp3" && ext!=".wav") || !sounds.Add(a.Sound) || !IsImage(a.Media) ||
+                        if((ext!=".mp3" && ext!=".wav") || !sounds.Add(a.Sound.Replace('/','\\')) || !IsImage(a.Media) ||
                            a.Duration<=0 || a.Size<=0 || a.Sensitivity<0 || a.Sensitivity>100 ||
                            a.Opacity<0 || a.Opacity>100 || a.Chance<0 || a.Chance>100 || a.FadeIn<0 || a.FadeOut<0 ||
                            (long)a.FadeIn+a.FadeOut>a.Duration)
@@ -113,7 +115,11 @@ namespace POE2FilterAudioImage {
                 using (var data = zip.CreateEntry("profile.json").Open()) data.Write(json,0,json.Length);
                 foreach (var name in alerts.Select(a=>a.Media).Distinct(StringComparer.OrdinalIgnoreCase)) {
                     if (name != Path.GetFileName(name) || !IsImage(name)) throw new InvalidDataException();
-                    zip.CreateEntryFromFile(Path.Combine(images,name),"images/"+name);
+                    ValidateName(name);
+                    var media=Path.Combine(images,name);
+                    if((File.GetAttributes(media)&FileAttributes.ReparsePoint)!=0)
+                        throw new InvalidDataException(L.Text("Cannot export linked media.","Não é possível exportar mídia vinculada."));
+                    zip.CreateEntryFromFile(media,"images/"+name);
                 }
             }
         }

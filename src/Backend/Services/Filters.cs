@@ -11,6 +11,19 @@ namespace POE2FilterAudioImage {
                 "My Games", "Path of Exile 2"); }
         }
 
+        internal static bool SafeSound(string sound) {
+            if(string.IsNullOrWhiteSpace(sound) || sound.IndexOfAny(Path.GetInvalidPathChars())>=0 || Path.IsPathRooted(sound) || sound.Contains(":")) return false;
+            string ext=Path.GetExtension(sound);
+            if(!string.Equals(ext,".mp3",StringComparison.OrdinalIgnoreCase) &&
+               !string.Equals(ext,".wav",StringComparison.OrdinalIgnoreCase)) return false;
+            foreach(string part in sound.Split('/','\\')) {
+                if(part.Length==0 || part.EndsWith(".") || part!=part.Trim() ||
+                    part.IndexOfAny(Path.GetInvalidFileNameChars())>=0 ||
+                    Regex.IsMatch(part,@"^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])\s*(\.|$)",RegexOptions.IgnoreCase)) return false;
+            }
+            return true;
+        }
+
         public static List<Rule> Read(string path) {
             var rules = new List<Rule>();
             var items = new List<string>();
@@ -40,6 +53,7 @@ namespace POE2FilterAudioImage {
                     if (!match.Success) continue;
                     var sound = match.Groups[1].Value;
                     foreach (var file in sound.Split(';').Select(s=>s.Trim()).Where(s=>s.Length>0 && s!="None")) {
+                        if(!SafeSound(file)) continue;
                         string name = category.Length == 0 ? Path.GetFileNameWithoutExtension(file) : category;
                         var rule = rules.Find(r=>r.Sound == file && r.Category == name);
                         if (rule == null) {
