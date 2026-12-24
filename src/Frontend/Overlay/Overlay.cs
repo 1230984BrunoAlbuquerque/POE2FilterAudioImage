@@ -14,12 +14,53 @@ namespace POE2FilterAudioImage {
     public sealed class Overlay : IOverlay {
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd,int index);
         [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr hwnd,int index,int value);
-        readonly System.Collections.Generic.List<Window> open=new System.Collections.Generic.List<Window>();
+        sealed class View : Canvas {
+            internal bool Moving;
+            internal Action Stop;
+        }
+        readonly System.Collections.Generic.List<View> open=new System.Collections.Generic.List<View>();
+        readonly Canvas layer=new Canvas { ClipToBounds=true };
+        Window host;
 
+        // A separate layered HWND per alert blocks every other animation during Window.Show.
+        internal void Prepare() {
+            if(host!=null) return;
+            try { EnsureHost(new Rect(0,0,SystemParameters.PrimaryScreenWidth,SystemParameters.PrimaryScreenHeight)); }
+            catch(Exception e) { if(Error!=null) Error(e.Message); }
+        }
+        void EnsureHost(Rect area) {
+            if(host==null) {
+                var window=new Window {
+                    WindowStyle=WindowStyle.None, AllowsTransparency=true, Background=Brushes.Transparent,
+                    ShowActivated=false, ShowInTaskbar=false, Focusable=false, Topmost=true,
+                    ResizeMode=ResizeMode.NoResize, Width=area.Width, Height=area.Height, Content=layer,
+                    Left=area.Left, Top=area.Top
+                };
+                window.SourceInitialized+=delegate {
+                    IntPtr hwnd=new WindowInteropHelper(window).Handle;
+                    SetWindowLong(hwnd,-20,GetWindowLong(hwnd,-20)|0x08000000|0x20|0x80);
+                };
+                window.Closed+=delegate {
+                    host=null;
+                    window.Content=null;
+                    foreach(var item in open.ToArray()) item.Stop();
+                };
+                host=window;
+                try { window.Show(); }
+                catch { host=null; window.Content=null; throw; }
+            } else {
+                host.Width=area.Width;
+                host.Height=area.Height;
+            }
+        }
+
+        internal readonly OverlayFrames Cache=new OverlayFrames();
+        internal int Started,FrameChanges;
         public Action<string> Error;
         internal static long LastFrameMs;
         internal int ActiveCount { get { return open.Count; } }
-        public void CloseAll() { foreach(var w in open.ToArray()) w.Close(); }
+        internal void StopAll() { foreach(var view in open.ToArray()) view.Stop(); }
+        public void CloseAll() { StopAll(); if(host!=null) host.Close(); }
 
         internal static int FrameAt(int ms,int[] ends,bool loop) {
             if(loop) ms%=ends[ends.Length-1];
@@ -53,7 +94,7 @@ namespace POE2FilterAudioImage {
             int cycle=moving && alert.Once ? motion.Cycle : 0;
             int measured=0;
             var area=new Rect(0,0,SystemParameters.PrimaryScreenWidth,SystemParameters.PrimaryScreenHeight);
-            var style=alert.Visual ?? new Visual();
+            var style=alert.Visual==null?new Visual():alert.Visual.Copy();
             bool explicitSize=style.Width>0 && style.Height>0;
             var dpi=Application.Current==null || Application.Current.MainWindow==null ? null :
                 PresentationSource.FromVisual(Application.Current.MainWindow);
@@ -81,74 +122,113 @@ namespace POE2FilterAudioImage {
                 }
                 image.Opacity=alert.Alpha(ms,t);
             };
-            var viewport=new Canvas { ClipToBounds=true };
+            var viewport=new View { ClipToBounds=true };
             Canvas.SetLeft(image,(surface.Width-size)/2);
             Canvas.SetTop(image,(surface.Height-targetHeight)/2);
             viewport.Children.Add(image);
-            var window=new Window {
-                WindowStyle=WindowStyle.None, AllowsTransparency=true, Background=Brushes.Transparent,
-                ShowActivated=false, ShowInTaskbar=false, Focusable=false, Topmost=true,
-                ResizeMode=ResizeMode.NoResize, Width=surface.Width, Height=surface.Height, Content=viewport,
-                Left=surface.Left, Top=surface.Top, Tag=moving
-            };
+            viewport.Width=surface.Width;
+            viewport.Height=surface.Height;
+            viewport.IsHitTestVisible=false;
+            viewport.Moving=moving;
+            Canvas.SetLeft(viewport,surface.Left);
+            Canvas.SetTop(viewport,surface.Top);
             for(int i=0;!moving && i<open.Count+1;i++) {
                 int offset=(i+1)/2*(i%2==0 ? -1 : 1);
                 double x=area.Left+(area.Width-size)/2+offset*(size+4);
                 if(x<area.Left || x+size>area.Right) continue;
-                if(!open.Exists(w=>!object.Equals(w.Tag,true) && w.Left<x+size && w.Left+w.Width>x)) { window.Left=x; break; }
+                if(!open.Exists(w=>!w.Moving && Canvas.GetLeft(w)<x+size && Canvas.GetLeft(w)+w.Width>x)) {
+                    Canvas.SetLeft(viewport,x);
+                    break;
+                }
             }
-            window.SourceInitialized+=delegate {
-                IntPtr hwnd=new WindowInteropHelper(window).Handle;
-                SetWindowLong(hwnd,-20,GetWindowLong(hwnd,-20)|0x08000000|0x20|0x80);
-            };
-            var timer=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(16) };
+            OverlayFrames.Clip clip=null;
+            var timer=new DispatcherTimer(DispatcherPriority.Render) { Interval=TimeSpan.FromMilliseconds(16) };
             var clock=new Stopwatch();
             var cancel=new System.Threading.CancellationTokenSource();
             var token=cancel.Token;
-            window.Closed+=delegate { cancel.Cancel(); timer.Stop(); open.Remove(window); };
+            Action close=delegate {
+                cancel.Cancel();
+                timer.Stop();
+                open.Remove(viewport);
+                layer.Children.Remove(viewport);
+                image.Source=null;
+                clip=null;
+            };
+            viewport.Stop=close;
             Action<int> planTick=ms=>{
                 int fadeStart=alert.Duration-alert.FadeOut;
-                int wait=moving || ms<alert.FadeIn || ms>=fadeStart ? 16 : fadeStart-ms;
+                int wait=moving || (clip!=null && clip.Frames.Length>1) || ms<alert.FadeIn || ms>=fadeStart ? 16 : fadeStart-ms;
                 timer.Interval=TimeSpan.FromMilliseconds(Math.Max(1,Math.Min(wait,alert.Duration-ms)));
+            };
+            long last=0;
+            Action<BitmapSource> display=frame=>{
+                if(token.IsCancellationRequested || image.Source==frame) return;
+                image.Source=frame;
+                if(!clock.IsRunning) {
+                    render(0);
+                    EnsureHost(area);
+                    if(token.IsCancellationRequested) return;
+                    layer.Children.Add(viewport);
+                    Started++;
+                    clock.Start();
+                    planTick(0);
+                    timer.Start();
+                } else {
+                    FrameChanges++;
+                    LastFrameMs=clock.ElapsedMilliseconds-last;
+                }
+                last=clock.ElapsedMilliseconds;
             };
             timer.Tick+=delegate {
                 int ms=(int)clock.ElapsedMilliseconds;
-                if(ms>=alert.Duration) { window.Close(); return; }
+                if(ms>=alert.Duration) { close(); return; }
+                if(clip!=null) {
+                    if(clip.Error!=null) {
+                        var error=clip.Error;
+                        close();
+                        if(Error!=null) Error(error.Message);
+                        return;
+                    }
+                    if(moving && motion.Sync && alert.Once && clip.Available==clip.Ends.Length && clip.Ends.Length>1)
+                        measured=clip.Ends[clip.Ends.Length-1];
+                    display(clip.At(ms,alert.Once));
+                }
                 render(ms);
                 planTick(ms);
             };
-            open.Add(window);
+            open.Add(viewport);
             int limit=(int)Math.Min(4096,Math.Max(1,Math.Max(size,targetHeight)*scale));
-            System.Threading.Tasks.Task.Run(delegate {
-                long next=0,last=0;
+            System.Threading.Tasks.Task.Run(async delegate {
+                long next=0;
                 try {
+                    if(!MediaFrames.External(mediaPath)) {
+                        var loaded=await Cache.Load(mediaPath,style,limit);
+                        if(token.IsCancellationRequested) return;
+                        if(loaded!=null) {
+                            await viewport.Dispatcher.InvokeAsync(new Action(delegate {
+                                if(token.IsCancellationRequested) return;
+                                clip=loaded;
+                                display(clip.Frames[0]);
+                            }),DispatcherPriority.Render);
+                            return;
+                        }
+                    }
                     MediaFrames.Decode(mediaPath,style,limit,alert.Once,(frame,delay)=>{
                         if(token.IsCancellationRequested) return false;
                         int wait=(int)(next-clock.ElapsedMilliseconds);
                         if(wait>0 && token.WaitHandle.WaitOne(wait)) return false;
                         next+=delay;
                         if(clock.IsRunning && next<=clock.ElapsedMilliseconds) return true;
-                        window.Dispatcher.Invoke(new Action(delegate {
-                            if(token.IsCancellationRequested) return;
-                            image.Source=frame;
-                            if(!clock.IsRunning) {
-                                render(0);
-                                window.Show();
-                                clock.Start();
-                                planTick(0);
-                                timer.Start();
-                            } else LastFrameMs=clock.ElapsedMilliseconds-last;
-                            last=clock.ElapsedMilliseconds;
-                        }),DispatcherPriority.Background);
+                        viewport.Dispatcher.Invoke(new Action(()=>display(frame)),DispatcherPriority.Render);
                         return !token.IsCancellationRequested;
                     },false,delegate {
                         if(moving && motion.Sync && alert.Once && next<=int.MaxValue)
                             System.Threading.Interlocked.CompareExchange(ref measured,(int)next,0);
                     });
                 } catch(Exception e) {
-                    if(!token.IsCancellationRequested) window.Dispatcher.BeginInvoke(new Action(delegate {
+                    if(!token.IsCancellationRequested) viewport.Dispatcher.Invoke(new Action(delegate {
                         if(token.IsCancellationRequested) return;
-                        window.Close();
+                        close();
                         if(Error!=null) Error(e.Message);
                     }));
                 }

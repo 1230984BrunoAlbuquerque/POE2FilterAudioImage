@@ -31,7 +31,7 @@ namespace POE2FilterAudioImage {
         }
 
         // The consumer provides backpressure. No unbounded queue of decoded frames.
-        internal static void Decode(string path,Visual style,int limit,bool loop,Func<BitmapSource,int,bool> send,bool thumbnail=false,Action cycleEnd=null) {
+        internal static void Decode(string path,Visual style,int limit,bool loop,Func<BitmapSource,int,bool> send,bool thumbnail=false,Action cycleEnd=null,Func<int,int,int,bool> prepare=null) {
             if(External(path)) {
                 string format="";
                 if(Path.GetExtension(path).Equals(".webp",StringComparison.OrdinalIgnoreCase)) {
@@ -56,6 +56,7 @@ namespace POE2FilterAudioImage {
                     ? src.GetPropertyItem(0x5100).Value : new byte[0];
                 double factor=Math.Min(1,limit/(double)Math.Max(src.Width,src.Height));
                 int w=Math.Max(1,(int)Math.Round(src.Width*factor)), h=Math.Max(1,(int)Math.Round(src.Height*factor));
+                if(prepare!=null && !prepare(w,h,count)) return;
                 using(var bitmap=new Drawing.Bitmap(w,h,Imaging.PixelFormat.Format32bppArgb))
                 using(var graphics=Drawing.Graphics.FromImage(bitmap)) {
                     graphics.CompositingMode=System.Drawing.Drawing2D.CompositingMode.SourceCopy;

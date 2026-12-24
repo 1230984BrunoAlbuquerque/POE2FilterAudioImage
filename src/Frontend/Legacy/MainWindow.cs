@@ -226,6 +226,8 @@ namespace POE2FilterAudioImage {
                 try { overlay.Show(alert,Path.Combine(images,alert.Media)); }
                 catch(Exception e) { status.Text=e.Message; }
             });
+            monitor.PreparingOverlay+=overlay.Prepare;
+            monitor.ReleaseOverlay+=overlay.CloseAll;
             monitor.SelectMethod(initial!=null && initial.UseEtw);
             var method=DetectionPicker.Create(monitor,etw=>save());
             panel.Children.Add(new TextBlock{Text=L.Text("Detection method","Método de detecção")});

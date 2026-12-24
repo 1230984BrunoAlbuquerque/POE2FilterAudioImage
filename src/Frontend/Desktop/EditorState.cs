@@ -35,6 +35,8 @@ namespace POE2FilterAudioImage.Desktop {
             L.Portuguese=Data.Language=="pt-BR";
             Selected=Alerts.FirstOrDefault(a=>Same(a.Sound,Data.Sound)) ?? Alerts.FirstOrDefault();
             Monitor=new GameMonitor(s=>Connection(s),Detected);
+            Monitor.PreparingOverlay+=Live.Prepare;
+            Monitor.ReleaseOverlay+=Live.CloseAll;
             Monitor.SelectMethod(Data.UseEtw);
             Monitor.FellBack+=reason=>{Data.UseEtw=false;Schedule();};
             Live.Error=Test.Error=s=>Report(s);

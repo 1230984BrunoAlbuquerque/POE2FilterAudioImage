@@ -92,6 +92,37 @@ class Tests {
     }
     [STAThread] static void Main() {
         CheckFileProbe();
+            var burst=Environment.GetEnvironmentVariable("POE_OVERLAY_BURST");
+            if(!string.IsNullOrEmpty(burst)) {
+                var demo=new Overlay();
+                demo.Prepare();
+                var run=new System.Windows.Threading.DispatcherFrame();
+                var clock=System.Diagnostics.Stopwatch.StartNew();
+                var timer=new System.Windows.Threading.DispatcherTimer { Interval=TimeSpan.FromMilliseconds(85) };
+                int fired=0,peak=0;
+                string error=null;
+                demo.Error=message=>error=message;
+                timer.Tick+=delegate {
+                    if(fired<12) {
+                        fired++;
+                        demo.Show(new Alert { Duration=340, FadeIn=0, FadeOut=0,
+                            Visual=new Visual {Width=2560,Height=1440} },burst);
+                    }
+                    peak=Math.Max(peak,demo.ActiveCount);
+                    if(clock.ElapsedMilliseconds>6000 || (fired==12 && demo.ActiveCount==0)) {
+                        timer.Stop();
+                        run.Continue=false;
+                    }
+                };
+                timer.Start();
+                System.Windows.Threading.Dispatcher.PushFrame(run);
+                Console.WriteLine("Burst: starts={0}, frame changes={1}, decodes={2}, peak={3}, total={4}ms",
+                    demo.Started,demo.FrameChanges,demo.Cache.Decodes,peak,clock.ElapsedMilliseconds);
+                if(error!=null || demo.Started!=12 || demo.FrameChanges<24 || demo.Cache.Decodes!=1 ||
+                   demo.ActiveCount!=0 || peak<2) throw new Exception("Repeated GIF playback failed "+error);
+                demo.CloseAll();
+            }
+
         CheckBlankViews();
         var dir=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString())).FullName;
         try {

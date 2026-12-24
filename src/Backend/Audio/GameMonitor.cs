@@ -40,6 +40,7 @@ namespace POE2FilterAudioImage {
         internal Action<FileProbe,int,bool> StartCollector=(p,id,admin)=>p.Start(id,admin);
         internal event Action<string> FellBack;
         internal event Action StartingEtw;
+        internal event Action PreparingOverlay,ReleaseOverlay;
         internal bool UseEtw {get;private set;}
 
         internal void SelectMethod(bool etw) {
@@ -117,7 +118,7 @@ namespace POE2FilterAudioImage {
         }
         public void Pause(bool value) {
             paused=value;
-            if(value) { timer.Stop(); Disconnect(); status(L.Text("Paused","Pausado")); }
+            if(value) { timer.Stop(); Disconnect(); if(ReleaseOverlay!=null) ReleaseOverlay(); status(L.Text("Paused","Pausado")); }
             else { timer.Start(); if(Locate==null) Poll(); else Check(); }
         }
         void Disconnect() {
@@ -155,6 +156,8 @@ namespace POE2FilterAudioImage {
         internal void Check() { if(!paused) Connect((Locate ?? FindGame)()); }
         void Connect(int found) {
             if(paused) return;
+            if(found!=0 && rules.Count!=0 && PreparingOverlay!=null) PreparingOverlay();
+            if(found==0 && pid!=0 && ReleaseOverlay!=null) ReleaseOverlay();
             if(UseEtw) { ConnectFiles(found); return; }
             if(found==pid && session!=null && !failed) return;
             Disconnect();
