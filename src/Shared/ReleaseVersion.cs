@@ -3,5 +3,5 @@ using System.Reflection;
 [assembly: AssemblyFileVersion(POE2FilterAudioImage.ReleaseVersion.Number)]
 [assembly: AssemblyInformationalVersion(POE2FilterAudioImage.ReleaseVersion.Number)]
 namespace POE2FilterAudioImage {
-    internal static class ReleaseVersion { internal const string Number="0.8.1"; }
+    internal static class ReleaseVersion { internal const string Number="0.8.2"; }
 }

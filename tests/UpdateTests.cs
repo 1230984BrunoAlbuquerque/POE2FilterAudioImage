@@ -45,15 +45,26 @@ static class UpdateTests {
         if(string.IsNullOrEmpty(release))return;
         var stage=Directory.CreateDirectory(Path.Combine(temp,"package")).FullName;
         var fresh=Directory.CreateDirectory(Path.Combine(stage,"extract")).FullName;
-        foreach(string name in new[]{"update.json","update.sig"})File.Copy(Path.Combine(release,name),Path.Combine(stage,name));
         string archive=Path.Combine(stage,"update.zip");
         File.Copy(Directory.GetFiles(release,"*.zip").Single(),archive);
-        Updates.Verify(stage,"0.0",fresh);
+        Updates.Verify(stage,"0.0",fresh,"v"+Updates.Current);
+        ExpectFailure(()=>Updates.Verify(stage,"0.0",null,"v0.0"));
         ExpectFailure(()=>Updates.Verify(stage,Updates.Current,null));
-        using(var file=File.OpenWrite(archive))file.WriteByte(0);
-        ExpectFailure(()=>Updates.Verify(stage,"0.0",null));
-        var sig=File.ReadAllBytes(Path.Combine(stage,"update.sig"));sig[0]^=1;
-        ExpectFailure(()=>Updates.Authenticate(File.ReadAllBytes(Path.Combine(stage,"update.json")),sig,"0.0"));
+        foreach(long offset in new long[]{0,new FileInfo(archive).Length-4096+10,new FileInfo(archive).Length-1}){
+            using(var file=File.Open(archive,FileMode.Open,FileAccess.ReadWrite)){
+                file.Position=offset;
+                int original=file.ReadByte();
+                file.Position=offset;
+                file.WriteByte((byte)(original^1));
+                file.Close();
+                ExpectFailure(()=>Updates.Verify(stage,"0.0",null));
+                using(var restore=File.OpenWrite(archive)){
+                    restore.Position=offset;
+                    restore.WriteByte((byte)original);
+                }
+            }
+        }
+        Updates.Verify(stage,"0.0",null);
         Console.WriteLine("OK: signed release, tampered ZIP, modified signature, downgrade prevention");
     }
 }

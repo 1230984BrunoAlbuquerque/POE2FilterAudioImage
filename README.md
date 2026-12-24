@@ -158,9 +158,10 @@ Run `./bin/POE2FilterAudioImage.exe --check` from the repository root to exercis
 
 1. Set the numeric version in `src/Shared/ReleaseVersion.cs` (for example `0.8` or `0.8.1`). Run `./build.ps1` and review the test results before signing.
 2. On the release maintainer's Windows account, run `./package.ps1 -Release`. The output is in `bin/release-v<version>/`. Plain `./package.ps1` makes an unsigned development ZIP only.
-3. Upload the versioned Windows ZIP, `update.json` and `update.sig` to the same draft GitHub release. Match the tag to the version exactly, including the leading v. Publish as the latest stable release only after all three assets are present. Do not reformat the manifest after signing.
+3. Upload the versioned ZIP from the release directory to a draft GitHub release. Match the tag to the version exactly, including the leading v. Do not recompress the ZIP or remove its comment.
+4. **Only for the v0.8.2 bridge**, also upload the generated `update.json` and `update.sig` before publishing. Older clients need these to authenticate the bridge ZIP. Once a ZIP-only version becomes latest, clients still on v0.8.1 or earlier must install v0.8.2 or newer manually.
 
-The app pins the public certificate in `update-public.cer`. It verifies an RSA signature over the exact manifest bytes and compares the SHA-256 digest of the downloaded ZIP before installation. This is separate from Windows Authenticode. Only the public certificate belongs in source control.
+Starting with v0.8.2, the updater downloads only the versioned ZIP. Its 4096-byte ZIP comment contains a signed manifest and RSA signature. The updater uses the pinned certificate in `update-public.cer` to authenticate the manifest, verifies the ZIP bytes preceding the comment and checks the SHA-256 digest of every allowed file. The installer repeats verification before replacement. This is separate from Windows Authenticode. Only the public certificate belongs in source control.
 
 The private key is in the maintainer's Windows CurrentUser personal certificate store. To export a password-protected backup, run `./update-key.ps1 -Backup 'X:\Backups\POE2-updates.pfx'` with your own secure destination outside the repository. Enter the password at the prompt. Store the PFX offline and keep the password separately. Recover it by importing it into the signing account's personal certificate store. Do not share the PFX or put it in a release. Losing the key and its backup requires a manual installation to establish a new trusted key.
 

@@ -29,7 +29,40 @@ try {
     New-Item -ItemType Directory -Force $out | Out-Null
     $name = "POE2FilterAudioImage-v$version-Windows.zip"
     $archive = Join-Path $out $name
-    Copy-Item $destination $archive -Force
+    # Preserve the entry list accepted by 0.8.1. Sign the ZIP through the
+    # comment length field, then append a fixed-size ASCII envelope.
+    $commentSize = 4096
+    Copy-Item $destination $temp
+    try {
+        $stream = [IO.File]::Open($temp,'Open','ReadWrite','None')
+        try {
+            $stream.Position = $stream.Length - 22
+            $reader = [IO.BinaryReader]::new($stream)
+            if ($reader.ReadUInt32() -ne 0x06054b50) { throw 'Missing ZIP end record' }
+            $stream.Position = $stream.Length - 2
+            if ($reader.ReadUInt16() -ne 0) { throw 'Unexpected ZIP comment' }
+            $stream.Position -= 2
+            $stream.Write([BitConverter]::GetBytes([uint16]$commentSize),0,2)
+            $stream.Position = 0
+            $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash
+            $entries = foreach ($file in $files) {
+                [ordered]@{name=$file; sha256=(Get-FileHash "bin/$file" -Algorithm SHA256).Hash}
+            }
+            $payload = [ordered]@{
+                version=$version; file=$name; size=$stream.Length+$commentSize; sha256=$hash; entries=$entries
+            } | ConvertTo-Json -Compress -Depth 4
+            $data = [Text.Encoding]::UTF8.GetBytes($payload)
+            $sig = $key.SignData($data,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
+            $comment = 'POE2-v1.' + [Convert]::ToBase64String($data) + '.' + [Convert]::ToBase64String($sig)
+            if ($comment.Length -gt $commentSize) { throw 'Update manifest exceeds ZIP comment limit' }
+            $stream.Position = $stream.Length
+            $stream.Write([Text.Encoding]::ASCII.GetBytes($comment.PadRight($commentSize)),0,$commentSize)
+        } finally { $stream.Dispose() }
+        Move-Item -LiteralPath $temp -Destination $archive -Force
+    } finally { if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp } }
+    Write-Output $archive
+    # Only the bridge release needs detached metadata for old clients.
+    if ($version -ne '0.8.2') { return }
     $manifest = [ordered]@{
         version=$version; file=$name; size=(Get-Item $archive).Length; sha256=(Get-FileHash $archive -Algorithm SHA256).Hash
     } | ConvertTo-Json -Compress

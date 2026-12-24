@@ -17,7 +17,11 @@ namespace POE2FilterAudioImage {
         public string tag_name,body;
         public bool draft,prerelease;
     }
+    public sealed class SignedFile {
+        public string name,sha256;
+    }
     public sealed class UpdateManifest {
+        public SignedFile[] entries;
         public string version,file,sha256;
         public long size;
     }
@@ -61,7 +65,7 @@ namespace POE2FilterAudioImage {
                             count+=n;
                             if(count>limit)throw new InvalidDataException("Download exceeds limit.");
                             (output??memory).Write(buffer,0,n);
-                            int percent=(int)(count*100L/limit);
+                            int percent=(int)Math.Min(100,count*100L/(response.ContentLength>0?response.ContentLength:limit));
                             if(progress!=null && last!=percent){last=percent;progress(percent);}
                         }
                         return memory.ToArray();
@@ -94,16 +98,47 @@ namespace POE2FilterAudioImage {
         internal static string Hash(Stream stream) {
             using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","");
         }
-        static byte[] ReadMetadata(string path,int limit) {
-            using(var input=File.OpenRead(path)) {
-                if(input.Length<1 || input.Length>limit) throw new InvalidDataException("Invalid update metadata size.");
-                using(var reader=new BinaryReader(input)) return reader.ReadBytes((int)input.Length);
+        const int CommentSize=4096;
+        static string HashExactly(Stream source,long remaining,Stream dest) {
+            using(var sha=SHA256.Create()){
+                var buffer=new byte[65536];
+                while(remaining>0){
+                    int n=source.Read(buffer,0,(int)Math.Min(buffer.Length,remaining));
+                    if(n==0) throw new InvalidDataException("Truncated update.");
+                    sha.TransformBlock(buffer,0,n,buffer,0);
+                    if(dest!=null) dest.Write(buffer,0,n);
+                    remaining-=n;
+                }
+                sha.TransformFinalBlock(buffer,0,0);
+                return BitConverter.ToString(sha.Hash).Replace("-","");
             }
         }
-        internal static void Verify(string folder,string current,string extract) {
-            var m=Authenticate(ReadMetadata(Path.Combine(folder,"update.json"),16384),ReadMetadata(Path.Combine(folder,"update.sig"),384),current);
+        static UpdateManifest ReadEnvelope(Stream input,string current) {
+            if(input.Length<CommentSize+22 || input.Length>MaxZip)throw new InvalidDataException("Invalid package size.");
+            input.Position=input.Length-CommentSize-2;
+            var reader=new BinaryReader(input);
+            if(reader.ReadUInt16()!=CommentSize)throw new InvalidDataException("Missing signed ZIP comment.");
+            var comment=System.Text.Encoding.ASCII.GetString(reader.ReadBytes(CommentSize));
+            var parts=comment.TrimEnd(' ').Split('.');
+            if(parts.Length!=3 || parts[0]!="POE2-v1")throw new InvalidDataException("Unknown update format.");
+            UpdateManifest m;
+            try {
+                var json=Convert.FromBase64String(parts[1]);
+                var sig=Convert.FromBase64String(parts[2]);
+                if(Convert.ToBase64String(json)!=parts[1] || Convert.ToBase64String(sig)!=parts[2])
+                    throw new InvalidDataException("Invalid encoding.");
+                m=Authenticate(json,sig,current);
+            } catch(FormatException e){throw new InvalidDataException("Invalid update encoding.",e);}
+            input.Position=0;
+            if(m.entries==null || m.entries.Length!=Files.Length || input.Length!=m.size ||
+               HashExactly(input,input.Length-CommentSize,null)!=m.sha256)
+                throw new InvalidDataException("Invalid ZIP digest or manifest.");
+            return m;
+        }
+        internal static void Verify(string folder,string current,string extract,string tag=null) {
             using(var input=File.OpenRead(Path.Combine(folder,"update.zip"))){
-                if(input.Length!=m.size || Hash(input)!=m.sha256)throw new InvalidDataException("SHA-256 mismatch.");
+                var m=ReadEnvelope(input,current);
+                if(tag!=null && "v"+m.version!=tag)throw new InvalidDataException("Unexpected version.");
                 input.Position=0;
                 using(var zip=new ZipArchive(input,ZipArchiveMode.Read)){
                     var expected=new HashSet<string>(Files);
@@ -112,17 +147,15 @@ namespace POE2FilterAudioImage {
                         if(entry.FullName=="Images/" && entry.Length==0)continue;
                         if(!expected.Remove(entry.FullName) || entry.Length<1 || (left-=entry.Length)<0)
                             throw new InvalidDataException("Invalid ZIP entry.");
-                        if(extract!=null) {
-                            string path=Path.Combine(extract,entry.FullName);
-                            using(var source=entry.Open())
-                            using(var dest=new FileStream(path,FileMode.CreateNew,FileAccess.Write)){
-                                byte[] buf=new byte[65536];int n;
-                                while((n=source.Read(buf,0,buf.Length))>0){
-                                    if(dest.Position+n>entry.Length)throw new InvalidDataException();
-                                    dest.Write(buf,0,n);
-                                }
-                                if(dest.Length!=entry.Length)throw new InvalidDataException();
-                            }
+                        var signed=m.entries.FirstOrDefault(x=>x!=null && x.name==entry.FullName);
+                        if(signed==null)throw new InvalidDataException("Unsigned file.");
+                        string path=extract==null?null:Path.Combine(extract,entry.FullName);
+                        using(var source=entry.Open())
+                        using(var dest=path==null?null:new FileStream(path,FileMode.CreateNew,FileAccess.Write)){
+                            if(HashExactly(source,entry.Length,dest)!=signed.sha256 || source.ReadByte()!=-1)
+                                throw new InvalidDataException("File digest mismatch.");
+                        }
+                        if(path!=null) {
                             if(path.EndsWith(".exe") && entry.FullName!= "ffmpeg.exe" && FileVersionInfo.GetVersionInfo(path).ProductVersion!=m.version)
                                 throw new InvalidDataException("Version mismatch.");
                         }
@@ -133,15 +166,12 @@ namespace POE2FilterAudioImage {
         }
         internal static void Download(string folder,string tag,Action<int> progress,CancellationToken token) {
             string url="https://github.com/"+Repository+"/releases/download/"+tag+"/";
-            byte[] json=Fetch(url+"update.json",16384,null,null,token);
-            byte[] sig=Fetch(url+"update.sig",1024,null,null,token);
-            var m=Authenticate(json,sig,Current);
-            if("v"+m.version!=tag)throw new InvalidDataException("Unexpected version.");
-            File.WriteAllBytes(Path.Combine(folder,"update.json"),json);
-            File.WriteAllBytes(Path.Combine(folder,"update.sig"),sig);
+            if(!tag.StartsWith("v"))throw new InvalidDataException("Invalid tag.");
+            Parse(tag.Substring(1));
             using(var output=new FileStream(Path.Combine(folder,"update.zip"),FileMode.CreateNew,FileAccess.Write))
-                Fetch(url+m.file,(int)m.size,output,progress,token);
-            Verify(folder,Current,null);
+                Fetch(url+"POE2FilterAudioImage-"+tag+"-Windows.zip",MaxZip,output,progress,token);
+            token.ThrowIfCancellationRequested();
+            Verify(folder,Current,null,tag);
         }
     }
 }
