@@ -37,3 +37,8 @@ settings.json.*.tmp
 # Agents
 
 .agents/
+# Private signing material
+*.pfx
+*.p12
+*.key
+*.pem

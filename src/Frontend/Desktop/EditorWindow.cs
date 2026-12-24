@@ -16,6 +16,7 @@ using System.Windows.Media.Animation;
 namespace POE2FilterAudioImage.Desktop {
     internal sealed partial class EditorWindow {
         readonly EditorState model;
+        readonly UpdatePanel updates;
         readonly string filterFolder;
         MediaPane preview;
         Alert Editing { get {return tab==4?model.Draft:model.Selected;} }
@@ -104,6 +105,10 @@ namespace POE2FilterAudioImage.Desktop {
                 try {model.Flush();} catch(Exception ex) {e.Cancel=!Confirm(ex.Message+T(" Close without saving?"," Fechar sem salvar?"));}
             };
             window.Closed+=delegate {if(preview!=null) preview.Stop();StopAudio();diagnostics.Stop();process.Dispose();model.Stop();};
+            updates=new UpdatePanel(window,sandbox??LocalSettings.DefaultFolder,delegate {
+                if(model.Draft!=null)throw new InvalidOperationException(T("Save or cancel the new alert first.","Salve ou cancele o novo alerta primeiro."));
+                model.Flush();
+            },sandbox==null);
             var close=Find<Border>("Exit");
             close.MouseLeftButtonDown+=(s,e)=>{e.Handled=true;window.Close();};
             close.MouseEnter+=delegate {close.Effect=new System.Windows.Media.Effects.DropShadowEffect {Color=Colors.Gold,ShadowDepth=0,BlurRadius=12};};
@@ -204,6 +209,10 @@ namespace POE2FilterAudioImage.Desktop {
             var language=new ComboBox {ItemsSource=new[]{"English (US)","Português (BR)"},SelectedIndex=pt?1:0};
             Row(T("Language","Idioma"),language);
             Row(WindowsStartup.Label,WindowsStartup.Create(false));
+            var previous=updates.Parent as Panel;
+            if(previous!=null)previous.Children.Remove(updates);
+            updates.Translate();
+            panel.Children.Add(updates);
             language.SelectionChanged+=delegate {
                 L.Portuguese=language.SelectedIndex==1;
                 model.Data.Language=pt?"pt-BR":"en-US";model.Schedule();Render();

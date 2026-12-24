@@ -1,3 +1,4 @@
+param([switch]$Release)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $files = @('POE2FilterAudioImage.exe','POE2FilterAudioImage.Legacy.exe',
@@ -17,3 +18,24 @@ try {
 }
 Move-Item -LiteralPath $temp -Destination $destination -Force
 Write-Output $destination
+if (!$Release) { return }
+$version = (Get-Item bin/POE2FilterAudioImage.exe).VersionInfo.ProductVersion
+if ($version -notmatch '^\d+\.\d+(\.\d+)?$' -or (Get-Item bin/POE2FilterAudioImage.Legacy.exe).VersionInfo.ProductVersion -ne $version) { throw 'Inconsistent versions' }
+$pin = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new((Resolve-Path update-public.cer).Path)
+$cert = Get-Item "Cert:\CurrentUser\My\$($pin.Thumbprint)"
+$key = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert)
+try {
+    $out = Join-Path $PWD "bin/release-v$version"
+    New-Item -ItemType Directory -Force $out | Out-Null
+    $name = "POE2FilterAudioImage-v$version-Windows.zip"
+    $archive = Join-Path $out $name
+    Copy-Item $destination $archive -Force
+    $manifest = [ordered]@{
+        version=$version; file=$name; size=(Get-Item $archive).Length; sha256=(Get-FileHash $archive -Algorithm SHA256).Hash
+    } | ConvertTo-Json -Compress
+    $bytes = [Text.Encoding]::UTF8.GetBytes($manifest)
+    $signature = $key.SignData($bytes,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    [IO.File]::WriteAllBytes((Join-Path $out 'update.json'),$bytes)
+    [IO.File]::WriteAllBytes((Join-Path $out 'update.sig'),$signature)
+    Write-Output $out
+} finally { $key.Dispose() }

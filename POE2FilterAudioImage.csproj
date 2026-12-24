@@ -5,6 +5,9 @@
     <StartupObject>POE2FilterAudioImage.Desktop.EditorWindow</StartupObject>
     <StartupObject Condition="'$(Legacy)' == 'true'">POE2FilterAudioImage.MainWindow</StartupObject>
     <AssemblyName Condition="'$(Legacy)' == 'true'">POE2FilterAudioImage.Legacy</AssemblyName>
+    <GenerateAssemblyVersionAttribute>false</GenerateAssemblyVersionAttribute>
+    <GenerateAssemblyFileVersionAttribute>false</GenerateAssemblyFileVersionAttribute>
+    <GenerateAssemblyInformationalVersionAttribute>false</GenerateAssemblyInformationalVersionAttribute>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>icon/DoryaniIcon.ico</ApplicationIcon>
@@ -20,7 +23,7 @@
     <Page Remove="src/Frontend/Desktop/*.xaml" />
     <EmbeddedResource Include="src/Frontend/Desktop/*.xaml" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="icon/DoryaniIcon.png" LogicalName="Doryani.png" />
+    <EmbeddedResource Include="update-public.cer" LogicalName="update-public.cer" />
     <Compile Include="src/**/*.cs" />
   </ItemGroup>
 </Project>
-

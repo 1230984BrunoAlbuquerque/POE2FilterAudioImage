@@ -43,7 +43,7 @@ namespace POE2FilterAudioImage {
             pid=0;
             detector.Reset();
         }
-        static int FindGame() {
+        internal static int FindGame() {
             foreach(var name in new[]{"PathOfExileSteam","PathOfExile","PathOfExile_x64Steam","PathOfExile_x64",
                 "PathOfExile2","PathOfExile2Steam","PathOfExileEpic","PathOfExileEGS"}) {
                 foreach(var process in Process.GetProcessesByName(name)) using(process) {

@@ -30,6 +30,7 @@ class Tests {
         CheckBlankViews();
         var dir=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString())).FullName;
         try {
+            UpdateTests.Run(dir);
             var filter=Path.Combine(dir,"a.filter");
             File.WriteAllText(filter,"# [[0100]] Index\n#====\n# [[0300]] Gems\n#====\n# Subcategory\nShow\nBaseType == \"A\" \"B\"\nCustomAlertSound \"low sound.mp3\" 50\nHide\nCustomAlertSound \"x.wav\"");
             var rules=Filters.Read(filter);

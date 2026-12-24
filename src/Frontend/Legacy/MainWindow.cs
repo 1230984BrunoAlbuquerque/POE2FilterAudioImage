@@ -755,6 +755,11 @@ namespace POE2FilterAudioImage {
                 Close();
             };
             Closing+=delegate { if(delay.IsEnabled) save(); };
+            panel.Children.Insert(panel.Children.IndexOf(language)+2,new UpdatePanel(this,settingsFolder,delegate {
+                if(loadError!=null)throw new InvalidDataException(loadError);
+                save();
+                if(!saveSucceeded)throw new IOException(persistence.Text);
+            },imageFolder==null));
         }
 
         [STAThread] public static int Main() {

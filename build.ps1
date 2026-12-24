@@ -19,7 +19,7 @@ $files = $core + (Get-ChildItem src/Frontend -Recurse -Filter *.cs).FullName
 $views = Get-ChildItem src/Frontend/Views -Filter *.xaml | ForEach-Object {
     "/resource:$($_.FullName),POE2FilterAudioImage.Frontend.Views.$($_.Name)"
 }
-$views = @($views) + @('/resource:icon/DoryaniIcon.png,Doryani.png')
+$views = @($views) + @('/resource:update-public.cer,update-public.cer','/resource:icon/DoryaniIcon.png,Doryani.png')
 $views += Get-ChildItem src/Frontend/Desktop/*.xaml | ForEach-Object { "/resource:$($_.FullName),$($_.Name)" }
 $targets = [ordered]@{
     'POE2FilterAudioImage' = 'POE2FilterAudioImage.Desktop.EditorWindow'
@@ -27,7 +27,7 @@ $targets = [ordered]@{
     'Tests' = 'Tests'
 }
 foreach ($target in $targets.Keys) {
-    [string[]]$options = if ($target -eq 'Tests') { '/target:exe','tests\Tests.cs' } else { '/target:winexe','/win32icon:icon/DoryaniIcon.ico' }
+    [string[]]$options = if ($target -eq 'Tests') { '/target:exe','tests\Tests.cs','tests\UpdateTests.cs' } else { '/target:winexe','/win32icon:icon/DoryaniIcon.ico' }
     & "$fx/csc.exe" @common @views @refs "/main:$($targets[$target])" "/out:bin/$target.exe" @options @files
     if ($LASTEXITCODE) { throw "Build failed for $target" }
 }

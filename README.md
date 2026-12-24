@@ -19,6 +19,14 @@ The app reconnects automatically when the game restarts. If you click **Pause mo
 
 The interface defaults to English. To switch to Brazilian Portuguese, select **Português (BR)** under **Language**. The app remembers your preference.
 
+## Updates
+
+Users on v0.7 or earlier must install the first updater-enabled release manually. Exit the running app and extract the full ZIP into a writable folder, keeping your Images folder. Do not run the app from inside the ZIP.
+
+**General → Check for Updates** checks the latest stable release on GitHub. Legacy has the same controls below the language selector. Startup checks are on by default. Turn them off in either editor to use only manual checks. This preference is shared by both editors. Checks send a request to GitHub with the app version in the user agent. They do not upload filters, media or profiles.
+
+Review the release notes and choose **Update Now** or **Later**. If the game is running, the startup check uses a Windows notification. If notifications are disabled, use the manual button. Save or cancel pending drafts first. On confirmation, the app verifies the signed manifest and ZIP, closes, replaces both editors and their dependencies, and reopens the editor you were using. Monitoring pauses during restart. The updater does not replace Images, profiles, presets or settings.
+
 ## Start with Windows
 
 Enable **Start with Windows** under **General** or below the language selector in Legacy. The editor you enable opens when you sign in. Both editors share one shortcut in your Windows Startup folder. To switch editors or move the app, uncheck the option and enable it again from the desired executable.
@@ -112,3 +120,13 @@ Build both versions with `./build.ps1`. Run `./package.ps1` after building to cr
 Use **General** to select a filter, refresh files, pause monitoring or check diagnostics. **Alerts** edits existing alerts and **Overlay** adjusts the selected alert. Changes to saved alerts are automatic. **Add Alert** opens a temporary **New Alert** tab. You can switch tabs without losing the draft. **Create Alert** registers the sound and asks before replacing an existing rule. **Cancel** discards the draft. **Profiles** imports and exports real `.poeprofile` files.
 
 Run `./bin/POE2FilterAudioImage.exe --check` from the repository root to exercise the editor with isolated test data. Review `obj/preview-result.txt` and the rendered tabs in `obj/preview-*.png`.
+
+### Publishing signed updates
+
+1. Set the numeric version in `src/Shared/ReleaseVersion.cs` (for example `0.8` or `0.8.1`). Run `./build.ps1` and review the test results before signing.
+2. On the release maintainer's Windows account, run `./package.ps1 -Release`. The output is in `bin/release-v<version>/`. Plain `./package.ps1` makes an unsigned development ZIP only.
+3. Upload the versioned Windows ZIP, `update.json` and `update.sig` to the same draft GitHub release. Match the tag to the version exactly, including the leading v. Publish as the latest stable release only after all three assets are present. Do not reformat the manifest after signing.
+
+The app pins the public certificate in `update-public.cer`. It verifies an RSA signature over the exact manifest bytes and compares the SHA-256 digest of the downloaded ZIP before installation. This is separate from Windows Authenticode. Only the public certificate belongs in source control.
+
+The private key is in the maintainer's Windows CurrentUser personal certificate store. To export a password-protected backup, run `./update-key.ps1 -Backup 'X:\Backups\POE2-updates.pfx'` with your own secure destination outside the repository. Enter the password at the prompt. Store the PFX offline and keep the password separately. Recover it by importing it into the signing account's personal certificate store. Do not share the PFX or put it in a release. Losing the key and its backup requires a manual installation to establish a new trusted key.
