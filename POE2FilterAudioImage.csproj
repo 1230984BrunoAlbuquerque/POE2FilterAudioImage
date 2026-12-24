@@ -26,4 +26,11 @@
     <EmbeddedResource Include="update-public.cer" LogicalName="update-public.cer" />
     <Compile Include="src/**/*.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="obj/FileReadMonitor.exe" LogicalName="FileReadMonitor.exe" />
+  </ItemGroup>
+  <Target Name="BuildFileReadMonitor" BeforeTargets="PrepareForBuild">
+    <MakeDir Directories="obj" />
+    <Exec Command="&quot;$(WINDIR)\Microsoft.NET\Framework64\v4.0.30319\csc.exe&quot; /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /out:obj/FileReadMonitor.exe tools\FileReadMonitor\Collector.cs" />
+  </Target>
 </Project>

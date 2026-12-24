@@ -2,7 +2,22 @@
 
 POE2FilterAudioImage is a Windows desktop app that displays an image, animation, or muted video when it detects a custom loot filter sound in Path of Exile 2.
 
-The app uses WASAPI process loopback to capture audio from the game and its child processes. If process capture is unavailable, the app does not fall back to recording system-wide audio.
+Choose **General → Detection method** in the main editor or **Detection method** in Legacy. Both editors save the same choice locally. Only one method triggers overlays at a time.
+
+| Method | When to use it | Windows permissions |
+| --- | --- | --- |
+| **ETW** (recommended for reliability) | Identifies the file opened by PoE 2, even for quiet or overlapping alerts. | Windows may ask to elevate the collector. |
+| **Audio** (default) | Works without elevation. Quiet sounds, combat noise and closely spaced drops can make it less reliable. | No administrator approval required. |
+
+### How detection works and what it observes
+
+**ETW** uses Event Tracing for Windows. The app extracts its embedded POE2FileMonitor.exe into a temporary subfolder under the user's local application data and compares it with the embedded copy. It first tries normal permissions. If Windows denies tracing access, it asks to run just the collector as administrator. Leave the editor running as a normal user. If you decline or the collector fails, the editor switches to audio, saves that choice and notifies you. Choose ETW again to retry.
+
+While monitoring with active alerts, the collector subscribes to file creation/open events for the game PID. It compares file paths in memory with configured alert paths. It sends matching indices and timestamps plus status messages over a local named pipe. It does not read the contents of game files, inspect game memory or upload detection data. The editor stops game audio capture in ETW mode. Pausing, closing the editor or switching to audio disconnects the collector. Resuming, restarting the game or changing the watched files can require fresh approval. Windows may show an unknown publisher for the collector.
+
+Each matching **OPEN** gets its own chance roll, including repeated opens of the same sound while a previous alert is visible. **READ** blocks never trigger overlays. Five drops of one MP3 produced five opens in an initial user test. This is not a guarantee for every file or game version. Cached playback may produce no open and loading a filter can open files without a drop. Pause monitoring during filter reloads if this happens. Event delivery can be buffered.
+
+**Audio** uses WASAPI process loopback for PoE 2 and its child processes. If process capture is unavailable, the app does not fall back to recording system-wide audio. Sensitivity and audio duplicate suppression apply only in this mode.
 
 ## Getting started
 
@@ -12,8 +27,8 @@ Launch **POE2FilterAudioImage.exe** for the tabbed editor or **POE2FilterAudioIm
 2. Launch the app and select the same local loot filter you use in the game. The app looks in `Documents\My Games\Path of Exile 2` by default.
 3. Open **Alerts → Add Alert**. Under **Category / sound**, choose a filter section and audio file. Review the associated items, then select a media file.
 4. Click **Preview** to check the visual effect. Click **Create Alert** to register the sound with the detector.
-5. Run Path of Exile 2 in borderless windowed mode on your primary monitor. Look for **Monitoring** followed by the game's process ID (PID).
-6. Trigger the configured sound in the game. The detection history shows the time, sound, and similarity to the reference audio.
+5. Run Path of Exile 2 in borderless windowed mode on your primary monitor. Check the detector status for the game process ID (PID).
+6. Trigger the configured sound in the game. The detection history shows the time, sound, and either ETW or the audio similarity score.
 
 The app reconnects automatically when the game restarts. If you click **Pause monitoring**, capture stays paused until you click **Resume monitoring**.
 
@@ -59,7 +74,7 @@ Select a saved alert, open **Overlay → Animation Editor** (also available in L
 
 Click a saved alert in the list to load its settings. Changes to the image and controls are applied and saved automatically. Select another alert to switch rules. Each sound has one associated media file, even if it appears in multiple filter categories.
 
-- **Show once per sound** lets you set the display duration. The GIF loops in the same window and fades in and out only once. After a match, the detector ignores that sound for the full length of the audio file, even if another item triggers it. Other sounds remain active.
+- **Show once per sound** lets you set the display duration. The GIF loops in the same window and fades in and out only once. In Audio mode, after a match the detector ignores that sound for the full length of the audio file, even if another item triggers it. Other sounds remain active. In ETW mode this setting controls visual playback only.
 - **Duration** is automatic for GIFs when **Show once per sound** is off. The app plays one cycle, uses 100 ms for frames with missing or zero delays, and shortens the fades proportionally if needed.
 - **Opacity (%)** sets the maximum opacity from 0% to 100%. Older profiles default to 100% opacity with **Show once per sound** off.
 - **Display chance (%)** controls how often a detected sound triggers the visual alert. Each detection gets an independent roll. At 0% the alert never appears automatically. At 100% it always appears. Previews bypass this setting. The probability does not affect the game's audio or detection sensitivity.
@@ -87,7 +102,7 @@ Import limits are 2,000 rules, 1 MiB of JSON, 64 MiB per media file, and 256 MiB
 
 ## Detection and filter limitations
 
-The detector searches the first two seconds of each reference file for the audible onset and compares up to 180 ms of audio against the game signal. Normalized correlation helps account for volume differences. Loud combat effects, changes in playback speed or tone, and similar reference sounds can cause missed detections or false positives. Duplicate suppression can also skip closely spaced repetitions of the same sound.
+The audio detector searches the first two seconds of each reference file for the audible onset and compares up to 180 ms of audio against the game signal. Normalized correlation helps account for volume differences. Loud combat effects, changes in playback speed or tone, and similar reference sounds can cause missed detections or false positives. Duplicate suppression can also skip closely spaced repetitions of the same sound.
 
 The filter parser supports `Show` blocks with quoted `BaseType` values before `CustomAlertSound` or `CustomAlertSoundOptional`. It groups sounds under the main numbered section headings.
 
@@ -130,3 +145,12 @@ Run `./bin/POE2FilterAudioImage.exe --check` from the repository root to exercis
 The app pins the public certificate in `update-public.cer`. It verifies an RSA signature over the exact manifest bytes and compares the SHA-256 digest of the downloaded ZIP before installation. This is separate from Windows Authenticode. Only the public certificate belongs in source control.
 
 The private key is in the maintainer's Windows CurrentUser personal certificate store. To export a password-protected backup, run `./update-key.ps1 -Backup 'X:\Backups\POE2-updates.pfx'` with your own secure destination outside the repository. Enter the password at the prompt. Store the PFX offline and keep the password separately. Recover it by importing it into the signing account's personal certificate store. Do not share the PFX or put it in a release. Losing the key and its backup requires a manual installation to establish a new trusted key.
+
+### Experimental file access monitor
+
+In Audio mode, open **General → File access monitor** (also available in Legacy). Select a local filter first. Start with PoE 2 running. The monitor snapshots existing WAV and MP3 references under the filter directory. Restart it after changing filters or restarting the game.
+
+- **LastAccess ?** is an indirect filesystem notification. It may be delayed, missing or caused by unrelated programs.
+- **ETW** tries the current account first. If it stops or produces no reads for 15 seconds, **Retry ETW as admin** requests Windows approval for the embedded collector alone. The collector filters by game PID and correlates file objects with the selected paths. Stop or close the diagnostic window to end collection.
+- Wait for **ETW READY**, reload the filter and observe the initial burst. Clear the log, then mark ten repeated drops of the same item, alternating sounds and close pairs. Compare **OPEN** and **READ** timestamps against **DROP** and **AUDIO**. Audio matches require active monitoring and configured alerts. Test preview playback as a negative control.
+- Reads are I/O operations. Playback may be cached or split into blocks. This comparison tool is available in Audio mode. Its diagnostic events never trigger overlays. The last 200 log lines stay in memory while the window is open.

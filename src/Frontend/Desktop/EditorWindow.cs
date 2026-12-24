@@ -90,6 +90,10 @@ namespace POE2FilterAudioImage.Desktop {
                 Width=root.Width*scale,Height=height*scale,Content=new Viewbox {Child=root} };
             SetupLibrary();
             model.Report=Note;
+            model.Monitor.FellBack+=reason=>{
+                if(tab==0) Render();
+                DetectionPicker.Notify(window,reason);
+            };
             model.Connection=s=>connection.Text=s;
             model.History=s=>{history.Items.Insert(0,s);if(history.Items.Count>20) history.Items.RemoveAt(20);};
             diagnostics.Tick+=delegate {
@@ -231,12 +235,16 @@ namespace POE2FilterAudioImage.Desktop {
             }));
             Row(T("Library","Biblioteca"),Text(string.Format(T("{0} sounds · {1} media files","{0} sons · {1} mídias"),model.Rules.Select(r=>r.Sound).Distinct().Count(),model.Media.Length)));
             if(model.Issues.Count>0) panel.Children.Add(Text(string.Join("\n",model.Issues)));
-            Title(T("Audio monitoring","Monitoramento de áudio"));
+            Title(T("Detection","Detecção"));
+            Row(T("Detection method","Método de detecção"),DetectionPicker.Create(model.Monitor,etw=>{
+                model.Data.UseEtw=etw;model.Schedule();
+            }));
             Check(T("Monitoring","Monitoramento"),!model.Data.Paused,on=>{
                 model.Data.Paused=!on;model.Monitor.Pause(!on);model.Schedule();
             });
             Row(T("Detector status","Estado do detector"),connection);
             Row(T("Recent detections","Detecções recentes"),history);
+            Row(T("Experimental","Experimental"),Button(T("File access monitor","Monitor de arquivos"),()=>FileDiagnostics.Open(window,()=>model.Data.Filter,model.Monitor)));
             Check(T("Show diagnostics","Exibir diagnósticos"),model.Diagnostics,on=>{model.Diagnostics=on;ShowDiagnostics();});
             panel.Children.Add(metrics);ShowDiagnostics();
             Footer(Button(T("Refresh filters","Atualizar filtros"),Refresh),Button(T("Refresh media & audio","Atualizar mídia e áudio"),Refresh));

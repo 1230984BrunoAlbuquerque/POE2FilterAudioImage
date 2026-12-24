@@ -21,7 +21,7 @@ namespace POE2FilterAudioImage {
             return Path.Combine(folder.FullName,"Images");
         }
         readonly TextBlock status = new TextBlock { TextWrapping=TextWrapping.Wrap };
-        readonly ComboBox filters = new ComboBox(), sounds = new ComboBox(), media = new ComboBox();
+        readonly ComboBox filters = new ComboBox {Name="LootFilter"}, sounds = new ComboBox(), media = new ComboBox();
         readonly TextBox items = new TextBox { IsReadOnly=true, TextWrapping=TextWrapping.Wrap,
             Height=144, VerticalScrollBarVisibility=ScrollBarVisibility.Auto };
         internal readonly Image MediaPreview=new Image { Stretch=Stretch.Uniform, Margin=new Thickness(5) };
@@ -219,13 +219,22 @@ namespace POE2FilterAudioImage {
                 var alert=alerts.Find(a=>a.Sound==sound);
                 if(alert==null) return;
                 bool show=alert.ShouldShow(random.Next(100));
-                history.Items.Insert(0,string.Format(L.Text("{0:HH:mm:ss}   {1}   ·   Similarity {2:P0}{3}","{0:HH:mm:ss}   {1}   ·   Similaridade {2:P0}{3}"),DateTime.Now,sound,score,
+                history.Items.Insert(0,string.Format(double.IsNaN(score)?"{0:HH:mm:ss}   {1}   ·   ETW{3}":L.Text("{0:HH:mm:ss}   {1}   ·   Similarity {2:P0}{3}","{0:HH:mm:ss}   {1}   ·   Similaridade {2:P0}{3}"),DateTime.Now,sound,score,
                     show ? "" : L.Text(" · Skipped (chance "," · Não exibido (chance ")+alert.Chance+"%)"));
                 if(history.Items.Count>20) history.Items.RemoveAt(20);
                 if(!show) return;
                 try { overlay.Show(alert,Path.Combine(images,alert.Media)); }
                 catch(Exception e) { status.Text=e.Message; }
             });
+            monitor.SelectMethod(initial!=null && initial.UseEtw);
+            var method=DetectionPicker.Create(monitor,etw=>save());
+            panel.Children.Add(new TextBlock{Text=L.Text("Detection method","Método de detecção")});
+            panel.Children.Add(method);
+            monitor.FellBack+=reason=>{
+                method.SelectedIndex=0;
+                save();
+                DetectionPicker.Notify(this,reason);
+            };
             var pause=new Button { Content=L.Text("Pause monitoring","Pausar monitoramento"), Padding=new Thickness(4) };
             bool paused=false;
             pause.Click+=delegate {
@@ -236,6 +245,7 @@ namespace POE2FilterAudioImage {
             };
             panel.Children.Add(pause);
             panel.Children.Add(history);
+            ButtonFor(L.Text("File access monitor","Monitor de arquivos"),()=>FileDiagnostics.Open(this,()=>filters.SelectedItem as string,monitor));
             Loaded+=delegate { monitor.Pause(paused); };
             var previewOverlay=new Overlay();
             previewOverlay.Error=overlay.Error=message=>status.Text=message;
@@ -714,7 +724,7 @@ namespace POE2FilterAudioImage {
                         Size=currentSize, Chance=(int)chance.Value, Sensitivity=(int)sensitivity.Value,
                         SortAudio=audioPicker.Alphabetical, SortMedia=mediaPicker.Alphabetical,
                         Language=language.SelectedIndex==1 ? "pt-BR" : "en-US",
-                        Paused=paused, Alerts=alerts, Paths=paths
+                        Paused=paused, UseEtw=monitor.UseEtw, Alerts=alerts, Paths=paths
                     }.Save(settingsFolder);
                     saveSucceeded=true;
                     persistence.Text=L.Text("Settings saved automatically.","Configurações salvas automaticamente.");

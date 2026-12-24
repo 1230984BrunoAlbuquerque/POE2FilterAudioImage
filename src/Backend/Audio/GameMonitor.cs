@@ -1,9 +1,13 @@
 using System;
 using System.Diagnostics;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Windows.Threading;
 
 namespace POE2FilterAudioImage {
     public sealed class GameMonitor {
+        internal event Action<string,double> AudioMatch;
         readonly Dispatcher dispatcher=Dispatcher.CurrentDispatcher;
         readonly DispatcherTimer timer=new DispatcherTimer { Interval=TimeSpan.FromSeconds(2) };
         readonly Detector detector=new Detector();
@@ -22,22 +26,103 @@ namespace POE2FilterAudioImage {
             detector.Match+=(name,score)=>{
                 var current=session;
                 dispatcher.BeginInvoke(new Action(delegate {
-                    if(current!=null && current==session && !paused) detected(name,score);
+                    if(current!=null && current==session && !paused) {
+                        detected(name,score);
+                        var listener=AudioMatch;
+                        if(listener!=null) listener(name,score);
+                    }
                 }));
             };
         }
+        readonly Dictionary<string,Tuple<Alert,string>> rules=new Dictionary<string,Tuple<Alert,string>>();
+        readonly Dictionary<string,string> mapped=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        FileProbe probe;
+        internal Action<FileProbe,int,bool> StartCollector=(p,id,admin)=>p.Start(id,admin);
+        internal event Action<string> FellBack;
+        internal event Action StartingEtw;
+        internal bool UseEtw {get;private set;}
+
+        internal void SelectMethod(bool etw) {
+            if(UseEtw==etw) return;
+            Disconnect();
+            UseEtw=etw;
+            if(etw && StartingEtw!=null) StartingEtw();
+            foreach(var pair in rules.Values) {
+                detector.Remove(pair.Item1.Sound);
+                if(!etw) try { RegisterAudio(pair.Item1,pair.Item2); }
+                catch(Exception e) { status(pair.Item1.Sound+" · "+e.Message); }
+            }
+            if(timer.IsEnabled && !paused && Locate==null) Poll();
+        }
+        internal void Fallback(string reason) {
+            if(!UseEtw) return;
+            SelectMethod(false);
+            if(FellBack!=null) FellBack(reason);
+        }
+        internal void OpenFile(string path) {
+            string sound;
+            Tuple<Alert,string> rule;
+            if(UseEtw && !paused && mapped.TryGetValue(path,out sound) &&
+               rules.TryGetValue(sound,out rule) && StringComparer.OrdinalIgnoreCase.Equals(rule.Item2,path))
+                detected(sound,double.NaN);
+        }
+        void ConnectFiles(int found) {
+            bool elevate=false;
+            if(probe!=null && pid==found) {
+                if(!probe.Ended) return;
+                elevate=probe.Denied && !probe.Elevated;
+                if(!elevate) {
+                    Fallback(probe.Failure ?? L.Text("Collector stopped","Coletor encerrado"));
+                    return;
+                }
+            }
+            Disconnect();
+            if(found==0 || rules.Count==0) {
+                status(found==0?L.Text("ETW · Waiting for PoE 2","ETW · Aguardando PoE 2"):
+                    L.Text("ETW · No active alerts","ETW · Nenhum alerta ativo"));
+                return;
+            }
+            try {
+                pid=found;
+                foreach(var pair in rules) mapped[pair.Value.Item2]=pair.Key;
+                var current=probe=new FileProbe(mapped.Keys.ToArray());
+                current.Opened+=path=>dispatcher.BeginInvoke(new Action(delegate {
+                    if(probe==current) OpenFile(path);
+                }));
+                current.Ready+=()=>dispatcher.BeginInvoke(new Action(delegate {
+                    if(probe==current) status("ETW · PoE 2 · PID "+pid);
+                }));
+                status(L.Text("ETW · Starting collector…","ETW · Iniciando coletor…"));
+                StartCollector(current,pid,elevate);
+            } catch(Exception e) { Fallback(e.Message); }
+        }
         public void Add(Alert alert,string path) {
+            if(!Filters.SafeSound(alert.Sound) || string.IsNullOrEmpty(path) || path.StartsWith(@"\\") ||
+               !File.Exists(path)) throw new FileNotFoundException(alert.Sound);
+            path=Path.GetFullPath(path);
+            if(!UseEtw) RegisterAudio(alert,path);
+            rules[alert.Sound]=Tuple.Create(alert,path);
+            string previous;
+            if(probe!=null && (!mapped.TryGetValue(path,out previous) || previous!=alert.Sound)) Disconnect();
+        }
+        void RegisterAudio(Alert alert,string path) {
             double seconds;
             var samples=Detector.Read(path,out seconds);
             detector.Register(alert.Sound,samples,48000,alert.Sensitivity,alert.Once ? seconds : 0);
         }
-        public void Remove(string sound) { detector.Remove(sound); }
+        public void Remove(string sound) {
+            rules.Remove(sound);
+            detector.Remove(sound);
+            if(probe!=null && rules.Count==0) Disconnect();
+        }
         public void Pause(bool value) {
             paused=value;
             if(value) { timer.Stop(); Disconnect(); status(L.Text("Paused","Pausado")); }
             else { timer.Start(); if(Locate==null) Poll(); else Check(); }
         }
         void Disconnect() {
+            if(probe!=null) { probe.Dispose(); probe=null; }
+            mapped.Clear();
             if(session!=null) session.Stop();
             session=null;
             pid=0;
@@ -70,6 +155,7 @@ namespace POE2FilterAudioImage {
         internal void Check() { if(!paused) Connect((Locate ?? FindGame)()); }
         void Connect(int found) {
             if(paused) return;
+            if(UseEtw) { ConnectFiles(found); return; }
             if(found==pid && session!=null && !failed) return;
             Disconnect();
             if(found==0) { status(L.Text("Waiting for PoE 2","Aguardando PoE 2")); return; }

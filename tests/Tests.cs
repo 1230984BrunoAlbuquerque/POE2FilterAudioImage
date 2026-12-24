@@ -26,7 +26,72 @@ class Tests {
         Console.WriteLine("OK: four embedded XAML views and their view models");
     }
 
+    static void CheckDetectionModes(string wav) {
+        if(Filters.SafeSound(@"..\outside.wav") || Filters.SafeSound(@"\\host\share\x.wav") ||
+            Filters.SafeSound(@"C:\x.wav") || Filters.SafeSound("NUL.mp3") || !Filters.SafeSound(@"sounds\drop.wav"))
+            throw new Exception("Path validation");
+        int hits=0,starts=0,fallback=0;
+        var monitor=new GameMonitor(s=>{},(name,score)=>{
+            if(name!="other.wav" || !double.IsNaN(score)) throw new Exception("Unexpected alert");
+            hits++;
+        });
+        FileProbe active=null;
+        monitor.StartCollector=(p,id,admin)=>{starts++;active=p;p.Elevated=admin;};
+        monitor.Locate=()=>123;
+        monitor.SelectMethod(true);
+        var alert=new Alert{Sound="other.wav",Once=true,Sensitivity=85};
+        monitor.Add(alert,wav);
+        monitor.Pause(false);
+        for(int i=0;i<5;i++) monitor.OpenFile(wav);
+        monitor.OpenFile(wav+".missing");
+        monitor.Pause(true);
+        monitor.OpenFile(wav);
+        if(hits!=5 || starts!=1) throw new Exception("ETW independent OPEN");
+        monitor.Pause(false);
+        monitor.FellBack+=reason=>fallback++;
+        active.Denied=true;
+        active.Ended=true;
+        monitor.Check();
+        if(!active.Elevated || starts!=3) throw new Exception("ETW elevation retry");
+        active.Failure="permission declined";
+        active.Ended=true;
+        monitor.Check();
+        monitor.OpenFile(wav);
+        monitor.Pause(true);
+        if(monitor.UseEtw || starts!=3 || fallback!=1 || hits!=5) throw new Exception("ETW fallback");
+        var settings=new LocalSettings{Alerts=new List<Alert>(),Paths=new Dictionary<string,string>(),UseEtw=true};
+        string folder=Path.Combine(Path.GetDirectoryName(wav),"mode");
+        settings.Save(folder);
+        if(!LocalSettings.Load(folder).UseEtw) throw new Exception("Detection settings");
+        Console.WriteLine("OK: ETW repeated OPEN, pause, simulated denial, settings, filter paths");
+    }
+    static void CheckFileProbe() {
+        var paths=new Dictionary<string,int>{{@"\Device\Volume\drop.mp3",7}};
+        var objects=new Dictionary<long,int>();
+        var memory=System.Runtime.InteropServices.Marshal.AllocHGlobal(256);
+        try {
+            foreach(int width in new[]{4,8}) foreach(int version in new[]{0,1}) {
+                int offset=width*(version==1?1:2);
+                int start=offset+width+(version==1?16:12);
+                var bytes=new byte[256];
+                bytes[offset]=42;
+                bytes[offset+8]=42;
+                System.Text.Encoding.Unicode.GetBytes(@"\Device\Volume\drop.mp3").CopyTo(bytes,start);
+                System.Runtime.InteropServices.Marshal.Copy(bytes,0,memory,256);
+                Func<int,int> decode=id=>Collector.Decode(id,version,width,memory,256,paths,objects);
+                if(decode(15)!=-1 || decode(12)!=7 || decode(15)!=7 || decode(15)!=7 ||
+                   decode(14)!=-1 || decode(15)!=-1 || decode(12)!=7)
+                    throw new Exception("Invalid file event correlation");
+                System.Runtime.InteropServices.Marshal.WriteByte(memory,start,65);
+                if(decode(12)!=-1 || decode(15)!=-1 ||
+                   Collector.Decode(12,version,width,memory,3,paths,objects)!=-1)
+                    throw new Exception("Unexpected file match");
+            }
+        } finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(memory); }
+        Console.WriteLine("OK: ETW synthetic create/read/close, reuse, truncated events, v0/v1 x86/x64");
+    }
     [STAThread] static void Main() {
+        CheckFileProbe();
         CheckBlankViews();
         var dir=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString())).FullName;
         try {
@@ -128,7 +193,7 @@ class Tests {
             media.SelectedItem="still.png";
             if(window.MediaPreview.Source!=null) throw new Exception("missing thumbnail");
             if(!duration.IsEnabled || duration.Value!=4500) throw new Exception("restore PNG");
-            var filters=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.ComboBox>(panel.Children),box=>box.Name!="Language");
+            var filters=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.ComboBox>(panel.Children),box=>box.Name=="LootFilter");
             filters.Items.Add(filter);
             filters.SelectedItem=filter;
             var sounds=((Picker)grid.Children[2]).Target;
@@ -157,6 +222,7 @@ class Tests {
             using(var writer=new NAudio.Wave.WaveFileWriter(wav,new NAudio.Wave.WaveFormat(48000,16,1))) {
                 for(int i=0;i<12000;i++) writer.WriteSample((float)Math.Sin(i*0.1));
             }
+            CheckDetectionModes(wav);
             var add=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<System.Windows.Controls.Button>(panel.Children),
                 button=>button.Content.ToString().StartsWith("Add or update"));
             foreach(int percent in new[]{0,1,25,50,99,100}) {

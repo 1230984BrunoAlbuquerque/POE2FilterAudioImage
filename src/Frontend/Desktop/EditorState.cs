@@ -35,6 +35,8 @@ namespace POE2FilterAudioImage.Desktop {
             L.Portuguese=Data.Language=="pt-BR";
             Selected=Alerts.FirstOrDefault(a=>Same(a.Sound,Data.Sound)) ?? Alerts.FirstOrDefault();
             Monitor=new GameMonitor(s=>Connection(s),Detected);
+            Monitor.SelectMethod(Data.UseEtw);
+            Monitor.FellBack+=reason=>{Data.UseEtw=false;Schedule();};
             Live.Error=Test.Error=s=>Report(s);
             Delay.Tick+=delegate {try {Flush();} catch(Exception e){Report(e.Message);}};
         }
@@ -42,7 +44,7 @@ namespace POE2FilterAudioImage.Desktop {
             var a=Alerts.Find(x=>x.Sound==sound);
             if(a==null) return;
             bool show=a.ShouldShow(random.Next(100));
-            History(string.Format("{0:HH:mm:ss}   {1}   {2:P0} {3}",DateTime.Now,sound,score,show?"":L.Text("Skipped","Ignorado")));
+            History(string.Format("{0:HH:mm:ss}   {1}   {2} {3}",DateTime.Now,sound,double.IsNaN(score)?"ETW":score.ToString("P0"),show?"":L.Text("Skipped","Ignorado")));
             if(show) try {Live.Show(a,Path.Combine(Images,a.Media));}catch(Exception e){Report(e.Message);}
         }
         internal string Audio(Alert a) {
@@ -130,9 +132,11 @@ namespace POE2FilterAudioImage.Desktop {
             if(!File.Exists(path)) throw new FileNotFoundException(path);
             if(!File.Exists(Path.Combine(Images,a.Media))) throw new FileNotFoundException(a.Media);
             Timing(a);
-            double seconds;
-            var samples=Detector.Read(path,out seconds);
-            new Detector().Register(a.Sound,samples,48000,a.Sensitivity,a.Once?seconds:0);
+            if(!Monitor.UseEtw) {
+                double seconds;
+                var samples=Detector.Read(path,out seconds);
+                new Detector().Register(a.Sound,samples,48000,a.Sensitivity,a.Once?seconds:0);
+            }
             Replace(new List<Alert>{a},new Dictionary<string,string>{{a.Sound,path}},old);
             Cancel();Register(a);
             return true;

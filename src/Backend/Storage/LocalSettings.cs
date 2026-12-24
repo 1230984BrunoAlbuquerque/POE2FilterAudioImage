@@ -12,7 +12,7 @@ namespace POE2FilterAudioImage {
         public string Language;
         public Visual Visual;
         public bool SortAudio, SortMedia;
-        public bool Paused;
+        public bool Paused, UseEtw;
         public List<Alert> Alerts;
         public Dictionary<string,string> Paths;
 
