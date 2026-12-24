@@ -133,10 +133,24 @@ class Tests {
     [STAThread] static void Main() {
         CheckFilterLoading();
         CheckFileProbe();
+        if(Overlay.AdaptiveMode(1,.8,1)!=4 || Overlay.AdaptiveMode(1,.4,1)!=3 ||
+           Overlay.AdaptiveMode(1,.1,1)!=0 || Overlay.AdaptiveMode(0,1,5)!=0)
+            throw new Exception("Adaptive sizing");
+        var pressure=new Overlay.Pressure();
+        for(int i=0;i<12;i++) pressure.Observe(30);
+        if(pressure.Resolve(1)!=4 || pressure.Resolve(0)!=0 || Overlay.PixelLimit(2560,0)!=2560 ||
+            Overlay.PixelLimit(2560,4)!=960 || Overlay.PixelLimit(128,3)!=128) throw new Exception("Quality limits");
+        for(int i=0;i<135;i++) pressure.Observe(0);
+        if(pressure.Resolve(1)!=0) throw new Exception("Adaptive recovery");
+        var bounds=Overlay.VisibleBounds(new System.Windows.Rect(120,250,300,200),new System.Windows.Rect(0,0,2560,1440));
+        if(bounds.Width>304 || bounds.Height>204) throw new Exception("Overlay surface");
+        Console.WriteLine("OK: quality modes, adaptive recovery, overlay surface");
             var burst=Environment.GetEnvironmentVariable("POE_OVERLAY_BURST");
             if(!string.IsNullOrEmpty(burst)) {
+                int mode=int.Parse(Environment.GetEnvironmentVariable("POE_BURST_MODE")??"0");
                 var demo=new Overlay();
                 demo.Prepare();
+                Console.WriteLine("Renderer: "+demo.Renderer);
                 var run=new System.Windows.Threading.DispatcherFrame();
                 var clock=System.Diagnostics.Stopwatch.StartNew();
                 var timer=new System.Windows.Threading.DispatcherTimer { Interval=TimeSpan.FromMilliseconds(85) };
@@ -146,7 +160,7 @@ class Tests {
                 timer.Tick+=delegate {
                     if(fired<12) {
                         fired++;
-                        demo.Show(new Alert { Duration=340, FadeIn=0, FadeOut=0,
+                        demo.Show(new Alert { GlobalQuality=mode, Duration=340, FadeIn=0, FadeOut=0,
                             Visual=new Visual {Width=2560,Height=1440} },burst);
                     }
                     peak=Math.Max(peak,demo.ActiveCount);
@@ -161,6 +175,7 @@ class Tests {
                     demo.Started,demo.FrameChanges,demo.Cache.Decodes,peak,clock.ElapsedMilliseconds);
                 if(error!=null || demo.Started!=12 || demo.FrameChanges<24 || demo.Cache.Decodes!=1 ||
                    demo.ActiveCount!=0 || peak<2) throw new Exception("Repeated GIF playback failed "+error);
+                Console.WriteLine("After burst: "+demo.Diagnostics);
                 demo.CloseAll();
             }
 
@@ -308,7 +323,15 @@ class Tests {
             var sizeEditor=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<VisualEditor>(panel.Children));
             sizeEditor.Load(new Visual { Width=4096,Height=2048,Locked=false });
             sizeEditor.Scale.Value=125;
+            var qualityBoxes=System.Linq.Enumerable.OfType<System.Windows.Controls.ComboBox>(panel.Children);
+            var globalQuality=System.Linq.Enumerable.First(qualityBoxes,x=>x.Name=="GlobalQuality");
+            var alertQuality=System.Linq.Enumerable.First(qualityBoxes,x=>x.Name=="AlertQuality");
+            if(globalQuality.SelectedIndex!=0 || alertQuality.SelectedIndex!=0) throw new Exception("Quality defaults");
+            globalQuality.SelectedIndex=3;
+            alertQuality.SelectedIndex=2;
             add.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            globalQuality.SelectedIndex=4;
+            if(LocalSettings.Load(dir).Alerts[0].Quality!=1) throw new Exception("Legacy override");
             if(LocalSettings.Load(dir).Alerts.Count!=1) throw new Exception("immediate save");
             var sliders=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.OfType<System.Windows.Controls.Slider>(panel.Children));
             sliders[3].Value=71;
@@ -353,6 +376,7 @@ class Tests {
             missing.ImportProfile(replacement,entries=>true);
             missing.Close();
             var restoredRule=LocalSettings.Load(dir).Alerts[0];
+            if(restoredRule.Quality!=1 || restoredRule.GlobalQuality!=4) throw new Exception("Legacy local quality import");
             if(!restoredRule.Once || restoredRule.Opacity!=60 || restoredRule.Duration!=2000 || restoredRule.Chance!=13 || restoredRule.Size!=830 || restoredRule.Sensitivity!=69)
                 throw new Exception("imported settings");
             if(restoredRule.OpacityAt(100)!=0.3 || restoredRule.OpacityAt(400)!=0.6 ||

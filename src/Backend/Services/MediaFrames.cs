@@ -16,9 +16,9 @@ namespace POE2FilterAudioImage {
             }
         }
 
-        static BitmapSource Freeze(byte[] pixels,int w,int h,Visual style) {
+        static BitmapSource Freeze(byte[] pixels,int w,int h,Visual style,bool premultiplied=false) {
             if(style!=null) style.Apply(pixels);
-            var frame=BitmapSource.Create(w,h,96,96,PixelFormats.Bgra32,null,pixels,w*4);
+            var frame=BitmapSource.Create(w,h,96,96,premultiplied?PixelFormats.Pbgra32:PixelFormats.Bgra32,null,pixels,w*4);
             frame.Freeze();
             return frame;
         }
@@ -31,7 +31,7 @@ namespace POE2FilterAudioImage {
         }
 
         // The consumer provides backpressure. No unbounded queue of decoded frames.
-        internal static void Decode(string path,Visual style,int limit,bool loop,Func<BitmapSource,int,bool> send,bool thumbnail=false,Action cycleEnd=null,Func<int,int,int,bool> prepare=null) {
+        internal static void Decode(string path,Visual style,int limit,bool loop,Func<BitmapSource,int,bool> send,bool thumbnail=false,Action cycleEnd=null,Func<int,int,int,bool> prepare=null,Func<int,int> sourceLimit=null) {
             if(External(path)) {
                 string format="";
                 if(Path.GetExtension(path).Equals(".webp",StringComparison.OrdinalIgnoreCase)) {
@@ -54,10 +54,14 @@ namespace POE2FilterAudioImage {
                 int count=animated ? src.GetFrameCount(dim) : 1;
                 byte[] delays=animated && Array.IndexOf(src.PropertyIdList,0x5100)>=0
                     ? src.GetPropertyItem(0x5100).Value : new byte[0];
+                if(sourceLimit!=null) limit=Math.Min(limit,sourceLimit(Math.Max(src.Width,src.Height)));
                 double factor=Math.Min(1,limit/(double)Math.Max(src.Width,src.Height));
                 int w=Math.Max(1,(int)Math.Round(src.Width*factor)), h=Math.Max(1,(int)Math.Round(src.Height*factor));
                 if(prepare!=null && !prepare(w,h,count)) return;
-                using(var bitmap=new Drawing.Bitmap(w,h,Imaging.PixelFormat.Format32bppArgb))
+                // Cached overlays can go directly to WPF's premultiplied format.
+                // Keep straight alpha for chroma key calculations and the editor eyedropper.
+                bool direct=prepare!=null && (style==null || !style.Key);
+                using(var bitmap=new Drawing.Bitmap(w,h,direct?Imaging.PixelFormat.Format32bppPArgb:Imaging.PixelFormat.Format32bppArgb))
                 using(var graphics=Drawing.Graphics.FromImage(bitmap)) {
                     graphics.CompositingMode=System.Drawing.Drawing2D.CompositingMode.SourceCopy;
                     byte[] pixels=new byte[checked(w*h*4)];
@@ -69,7 +73,7 @@ namespace POE2FilterAudioImage {
                             try { Marshal.Copy(bits.Scan0,pixels,0,pixels.Length); }
                             finally { bitmap.UnlockBits(bits); }
                             int delay=delays.Length>=4*(i+1) ? BitConverter.ToInt32(delays,i*4) : 0;
-                            if(!send(Freeze(pixels,w,h,style),delay>0 ? delay*10 : 100)) return;
+                            if(!send(Freeze(pixels,w,h,style,direct),delay>0 ? delay*10 : 100)) return;
                         }
                         if(animated && cycleEnd!=null) cycleEnd();
                     } while(loop && animated);

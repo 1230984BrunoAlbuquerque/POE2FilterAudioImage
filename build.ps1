@@ -21,7 +21,9 @@ $views = Get-ChildItem src/Frontend/Views -Filter *.xaml | ForEach-Object {
 }
 & "$fx/csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /out:obj/FileReadMonitor.exe tools\FileReadMonitor\Collector.cs
 if ($LASTEXITCODE) { throw 'Collector build failed' }
-$views = @($views) + @('/resource:obj/FileReadMonitor.exe,FileReadMonitor.exe','/resource:update-public.cer,update-public.cer','/resource:icon/DoryaniIcon.png,Doryani.png')
+& .\build-overlay.cmd
+if ($LASTEXITCODE) { throw 'GPU overlay build failed' }
+$views = @($views) + @('/resource:obj/OverlayGPU.dll,OverlayGPU.dll','/resource:obj/FileReadMonitor.exe,FileReadMonitor.exe','/resource:update-public.cer,update-public.cer','/resource:icon/DoryaniIcon.png,Doryani.png')
 $views += Get-ChildItem src/Frontend/Desktop/*.xaml | ForEach-Object { "/resource:$($_.FullName),$($_.Name)" }
 $targets = [ordered]@{
     'POE2FilterAudioImage' = 'POE2FilterAudioImage.Desktop.EditorWindow'

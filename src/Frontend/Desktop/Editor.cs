@@ -80,6 +80,12 @@ namespace POE2FilterAudioImage.Desktop {
                 };
                 Row(T("Visual media","Mídia visual"),select);
             }
+            var quality=QualityPicker.Create(false,alert.QualityOverride);
+            Row(T("Overlay quality","Qualidade do overlay"),quality);
+            quality.SelectionChanged+=delegate {
+                alert.QualityOverride=QualityPicker.Override(quality);
+                model.Changed(alert);
+            };
             var pane=preview=new MediaPane(pt);
 
             if(tab!=2) {

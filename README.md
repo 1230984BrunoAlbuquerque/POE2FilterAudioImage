@@ -84,6 +84,22 @@ Click a saved alert in the list to load its settings. Changes to the image and c
 
 Alerts appear in the center of the primary monitor. Additional alerts appear to the sides when space allows.
 
+## Overlay quality
+
+Choose **General → Overlay quality** to set the local default. In Legacy, use **Global overlay quality**. Each alert starts with **Use Global Settings**. Select a different mode in the alert editor to override it, or return to **Use Global Settings** to inherit future changes. Both editors share these preferences locally. Exported profiles omit them. Importing keeps the local override for a matching sound and uses the global setting for new sounds.
+
+| Mode | Rendering |
+| --- | --- |
+| Full Quality (default) | Keeps the original decoding limits and animation timing. |
+| Adaptive | Selects a starting quality from screen coverage and concurrent alerts, then accounts for delayed updates. Alerts covering at least 75% of the screen start in Performance. Resolution changes apply on subsequent alerts. This mode does not measure game FPS. |
+| Quality | Reduces the decode target to 85%, up to 1920 pixels on the longest side. |
+| Balanced | Targets 65%, up to 1440 pixels, with animation updates about every 33 ms. |
+| Performance | Targets 45%, up to 960 pixels, with animation updates about every 42 ms. |
+
+On Windows x64, the app uses Direct3D 11 and DirectComposition to display cached textures in a separate click-through window. The native renderer is embedded in the executable and loaded from a temporary DLL. If hardware composition is unavailable the app falls back to WPF. Check performance diagnostics for the active renderer, the last live alert mode and its decoded dimensions. Game FPS may still change when Windows composites a visible overlay.
+
+The lower modes reduce internal resolution only when the source and requested size warrant it. They keep the configured on-screen dimensions, trajectory and alert duration. Small decode targets up to 256 pixels are preserved.
+
 ## Settings and profiles
 
 The app automatically saves your alerts, selected filter, current selections, control values, language, and pause state in `%LOCALAPPDATA%\POE2FilterAudioImage\settings.json`. The previous version is kept in `settings.json.bak`.
@@ -112,7 +128,7 @@ The filter parser supports `Show` blocks with quoted `BaseType` values before `C
 
 Run `./setup-media.ps1` once to download and verify the Windows x64 LGPL build of FFmpeg. The script also accepts a verified ZIP via `-Archive`. Keep `ffmpeg.exe`, `FFmpeg-LICENSE.txt` and `FFmpeg-NOTICE.txt` together in the output folder. Before redistribution, review the [FFmpeg licensing guidance](https://ffmpeg.org/legal.html) and provide the corresponding sources and build instructions.
 
-The app uses WPF. Run `./build.ps1` from the repository root in PowerShell on Windows with the 64-bit .NET Framework 4.x compiler. The script builds both executables in `bin`, copies NAudio 1.10.0 and its license, and runs the basic tests. The alternative .NET 10 SDK project has not been validated on the development machine.
+The app uses WPF. Run `./build.ps1` from the repository root in PowerShell on Windows with the 64-bit .NET Framework 4.x compiler, Visual Studio C++ x64 Build Tools and a Windows SDK. The native overlay uses the static C++ runtime. The script builds both executables in `bin`, copies NAudio 1.10.0 and its license, and runs the basic tests. The alternative .NET 10 SDK project has not been validated on the development machine.
 
 - Run `./probe.ps1` to test process isolation. It plays two brief, low-volume signals from separate processes.
 - Pass MP3 or WAV paths to `bin/Tests.exe` to test individual sounds mixed with synthetic noise. Pass a GIF path to preview the overlay.

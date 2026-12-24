@@ -13,6 +13,12 @@ namespace POE2FilterAudioImage {
         public Visual Visual;
         public bool SortAudio, SortMedia;
         public bool Paused, UseEtw;
+        public int GlobalQuality;
+        public Dictionary<string,int> QualityOverrides;
+        public void SetQuality(int value) {
+            GlobalQuality=value>=0 && value<=4?value:0;
+            foreach(var a in Alerts) a.GlobalQuality=GlobalQuality;
+        }
         public List<Alert> Alerts;
         public Dictionary<string,string> Paths;
 
@@ -29,11 +35,19 @@ namespace POE2FilterAudioImage {
                    value.Alerts.Exists(a=>a==null || string.IsNullOrEmpty(a.Sound) || string.IsNullOrEmpty(a.Media) || !value.Paths.ContainsKey(a.Sound)))
                     throw new InvalidDataException(L.Text("Incomplete settings.","Configurações incompletas."));
                 foreach(var alert in value.Alerts) if(alert.Animation!=null) alert.Animation.Validate();
+                value.SetQuality(value.GlobalQuality);
+                foreach(var a in value.Alerts) {
+                    int quality;
+                    if(value.QualityOverrides!=null && value.QualityOverrides.TryGetValue(a.Sound,out quality)
+                       && quality>=0 && quality<=4) a.QualityOverride=quality;
+                }
                 return value;
             }
         }
 
         public void Save(string folder) {
+            QualityOverrides=new Dictionary<string,int>();
+            foreach(var a in Alerts) if(a.QualityOverride.HasValue) QualityOverrides[a.Sound]=a.QualityOverride.Value;
             Directory.CreateDirectory(folder);
             var path=Path.Combine(folder,"settings.json");
             var temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";

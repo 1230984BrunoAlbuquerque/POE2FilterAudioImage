@@ -105,10 +105,21 @@ namespace POE2FilterAudioImage.Desktop {
             Go(3);
             model.Selected.Animation=MotionEditor.CheckMotion(model.Selected,dir);
             var path=Path.Combine(dir,"sample.poeprofile");
+            model.Data.SetQuality(3);
+            model.Selected.QualityOverride=0;
+            model.Flush();
+            var preferences=LocalSettings.Load(dir);
+            Require(preferences.GlobalQuality==3 && preferences.Alerts.Single().Quality==0,"Local quality override");
             Profiles.Export(path,model.Alerts,dir);
+            using(var zip=System.IO.Compression.ZipFile.OpenRead(path))
+            using(var json=new StreamReader(zip.GetEntry("profile.json").Open()))
+                Require(!json.ReadToEnd().Contains("Quality"),"Profile leaked quality settings");
+            model.Selected.QualityOverride=4;
+            Require(model.Import(path,list=>true) && model.Selected.Quality==4,"Import overwrote local quality");
             model.Remove();
             Require(model.Import(path,list=>true) && model.Alerts.Count==1,"Profile");
             Require(model.Alerts.Single().Animation.Tracks[2].Count==3,"Motion profile");
+            Require(model.Selected.Quality==3 && model.Selected.QualityOverride==null,"Imported alert inheritance");
             L.Portuguese=true;
             root.Width=1380;root.Height=710;Go(1);Snapshot(5);
             model.Stop();

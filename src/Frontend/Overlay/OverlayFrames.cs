@@ -17,6 +17,16 @@ namespace POE2FilterAudioImage {
             internal string Key;
             internal long Bytes;
 
+            internal int NextDelay(int ms,bool loop,int interval) {
+                if(Available!=Frames.Length) return interval;
+                int length=Ends[Ends.Length-1];
+                if(loop) ms%=length;
+                int i=Overlay.FrameAt(ms,Ends,false);
+                if(!loop && i==Ends.Length-1) return int.MaxValue;
+                int delay=Ends[i]-ms;
+                return interval==16 ? Math.Max(1,delay) : Math.Max(interval,delay);
+            }
+
             internal BitmapSource At(int ms,bool loop) {
                 int count=Available;
                 if(count==Frames.Length)
@@ -30,9 +40,9 @@ namespace POE2FilterAudioImage {
         readonly List<Clip> recent=new List<Clip>();
         long reserved;
         internal int Decodes;
-        internal Task<Clip> Load(string path,Visual style,int limit) {
+        internal Task<Clip> Load(string path,Visual style,int limit,int mode=0) {
             var file=new FileInfo(path);
-            string key=string.Join("|",file.FullName,file.Length,file.LastWriteTimeUtc.Ticks,limit,
+            string key=string.Join("|",file.FullName,file.Length,file.LastWriteTimeUtc.Ticks,limit,mode,
                 style.Key,style.Color,style.Tolerance,style.Softness,style.Spill);
             lock(recent) {
                 var clip=recent.Find(c=>c.Key==key);
@@ -43,7 +53,7 @@ namespace POE2FilterAudioImage {
                 }
                 clip=new Clip{Key=key};
                 recent.Add(clip);
-                Task.Run(()=>Decode(clip,path,style,limit));
+                Task.Run(()=>Decode(clip,path,style,limit,mode));
                 return clip.First.Task;
             }
         }
@@ -66,7 +76,7 @@ namespace POE2FilterAudioImage {
         void Remove(Clip clip) {
             lock(recent) if(recent.Remove(clip)) reserved-=clip.Bytes;
         }
-        void Decode(Clip clip,string path,Visual style,int limit) {
+        void Decode(Clip clip,string path,Visual style,int limit,int mode) {
             try {
                 Interlocked.Increment(ref Decodes);
                 int end=0;
@@ -77,7 +87,7 @@ namespace POE2FilterAudioImage {
                     clip.Available=index+1;
                     if(index==0) clip.First.TrySetResult(clip);
                     return true;
-                },prepare:(w,h,n)=>Reserve(clip,w,h,n));
+                },prepare:(w,h,n)=>Reserve(clip,w,h,n),sourceLimit:n=>Overlay.PixelLimit(n,mode));
                 if(clip.Available==0) {
                     Remove(clip);
                     clip.First.TrySetResult(null);

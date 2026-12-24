@@ -101,7 +101,7 @@ namespace POE2FilterAudioImage.Desktop {
                 var load=(current-cpu).TotalMilliseconds/Math.Max(1,clock.ElapsedMilliseconds)/Environment.ProcessorCount;
                 cpu=current;clock.Restart();
                 metrics.Text=string.Format(T("CPU {0:P1} · Audio peak {1} ms · Frame {2} ms","CPU {0:P1} · Pico de áudio {1} ms · Quadro {2} ms"),
-                    load,System.Threading.Interlocked.Exchange(ref GameMonitor.AudioMs,0),POE2FilterAudioImage.Overlay.LastFrameMs);
+                    load,System.Threading.Interlocked.Exchange(ref GameMonitor.AudioMs,0),POE2FilterAudioImage.Overlay.LastFrameMs)+"\n"+model.Live.Diagnostics;
             };
             window.Loaded+=delegate {model.Monitor.Pause(model.Data.Paused);};
             window.Closing+=(s,e)=>{
@@ -212,6 +212,13 @@ namespace POE2FilterAudioImage.Desktop {
             Title(T("General Settings","Configurações gerais"));
             var language=new ComboBox {ItemsSource=new[]{"English (US)","Português (BR)"},SelectedIndex=pt?1:0};
             Row(T("Language","Idioma"),language);
+            var quality=QualityPicker.Create(true,model.Data.GlobalQuality);
+            Row(T("Overlay quality","Qualidade do overlay"),quality);
+            quality.SelectionChanged+=delegate {
+                model.Data.SetQuality(quality.SelectedIndex);
+                if(model.Draft!=null) model.Draft.GlobalQuality=model.Data.GlobalQuality;
+                model.Schedule();
+            };
             Row(WindowsStartup.Label,WindowsStartup.Create(false));
             var previous=updates.Parent as Panel;
             if(previous!=null)previous.Children.Remove(updates);

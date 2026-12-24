@@ -89,7 +89,7 @@ namespace POE2FilterAudioImage.Desktop {
         }
         internal void Begin() {
             if(Draft!=null) return;
-            Draft=new Alert {Visual=new Visual()};
+            Draft=new Alert {Visual=new Visual(),GlobalQuality=Data.GlobalQuality};
             DraftFilter=Data.Filter;
         }
         internal void Cancel() {Draft=null;DraftFilter=null;}
@@ -153,6 +153,9 @@ namespace POE2FilterAudioImage.Desktop {
             if(imported.Count==0) return false;
             var paths=new Dictionary<string,string>();
             foreach(var a in imported) {
+                a.GlobalQuality=Data.GlobalQuality;
+                var local=Alerts.FirstOrDefault(x=>Same(x.Sound,a.Sound));
+                if(local!=null) a.QualityOverride=local.QualityOverride;
                 var rule=Rules.FirstOrDefault(r=>Same(r.Sound,a.Sound) && r.Category==a.Category) ??
                     Rules.FirstOrDefault(r=>Same(r.Sound,a.Sound));
                 if(rule!=null) a.Category=rule.Category;

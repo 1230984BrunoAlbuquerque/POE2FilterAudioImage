@@ -194,6 +194,9 @@ namespace POE2FilterAudioImage {
             var language=new ComboBox { Name="Language", ItemsSource=new[]{"English (US)","Português (BR)"}, SelectedIndex=L.Portuguese ? 1 : 0 };
             panel.Children.Add(new TextBlock { Text=L.Text("Language","Idioma") });
             panel.Children.Add(language);
+            var quality=QualityPicker.Create(true,initial==null?0:initial.GlobalQuality);
+            panel.Children.Add(new TextBlock {Text=L.Text("Global overlay quality","Qualidade global do overlay")});
+            panel.Children.Add(quality);
             panel.Children.Add(WindowsStartup.Create(true));
             PreviewMouseWheel+=(sender,e)=>{
                 var element=e.OriginalSource as DependencyObject;
@@ -267,7 +270,7 @@ namespace POE2FilterAudioImage {
                 double usage=(current-cpu).TotalMilliseconds/Math.Max(1,clock.ElapsedMilliseconds)/Environment.ProcessorCount;
                 cpu=current; clock.Restart();
                 metrics.Text=string.Format(L.Text("CPU {0:P1} · Peak audio block {1} ms · Last frame interval {2} ms","CPU {0:P1} · Pico de áudio {1} ms · Intervalo do último quadro {2} ms"),
-                    usage,System.Threading.Interlocked.Exchange(ref GameMonitor.AudioMs,0),Overlay.LastFrameMs);
+                    usage,System.Threading.Interlocked.Exchange(ref GameMonitor.AudioMs,0),Overlay.LastFrameMs)+"\n"+overlay.Diagnostics;
             };
             Closed+=delegate { sample.Stop(); process.Dispose(); };
             NAudio.Wave.WasapiOut player=null;
@@ -468,6 +471,9 @@ namespace POE2FilterAudioImage {
             bool loadingAlert=false;
             var editNotice=new TextBlock { Height=23,TextTrimming=TextTrimming.CharacterEllipsis,FontWeight=FontWeights.SemiBold };
             panel.Children.Insert(panel.Children.IndexOf(row),editNotice);
+            var individual=QualityPicker.Create(false,null);
+            panel.Children.Add(new TextBlock {Text=L.Text("Alert quality","Qualidade do alerta")});
+            panel.Children.Add(individual);
             Func<Alert> selection=delegate {
                 var r=sounds.SelectedItem as Rule;
                 if(saved.SelectedIndex>=0 && saved.SelectedIndex<alerts.Count) {
@@ -479,7 +485,7 @@ namespace POE2FilterAudioImage {
                     status.Text=L.Text("Check the size, duration and combined fade times.","Confira tamanho, duração e soma dos fades."); return null;
                 }
 
-                return new Alert { Animation=animation, Category=r.Category, Sound=r.Sound, Media=(string)media.SelectedItem,
+                return new Alert { GlobalQuality=quality.SelectedIndex,QualityOverride=QualityPicker.Override(individual), Animation=animation, Category=r.Category, Sound=r.Sound, Media=(string)media.SelectedItem,
                     Duration=(int)duration.Value, FadeIn=effectiveIn, FadeOut=effectiveOut,
                     Visual=visual.Value.Copy(), Once=once.IsChecked==true, Opacity=(int)opacity.Value,
                     Size=currentSize, Chance=(int)chance.Value, Sensitivity=(int)sensitivity.Value };
@@ -545,6 +551,7 @@ namespace POE2FilterAudioImage {
             panel.Children.Add(new TextBlock { Text=L.Text("Select an alert to edit it. Changes are saved automatically.","Selecione um alerta para editar. As alterações são salvas automaticamente."),TextWrapping=TextWrapping.Wrap });
             panel.Children.Add(saved);
             Action<Alert> edit=alert=>{
+                individual.SelectedIndex=QualityPicker.Index(alert.QualityOverride);
                 setAnimation(alert.Animation);
                 once.IsChecked=alert.Once;
                 opacity.Value=alert.Opacity ?? 100;
@@ -589,7 +596,9 @@ namespace POE2FilterAudioImage {
                 if(imported.Count==0) return;
                 foreach(var alert in imported) {
                     var existing=alerts.Find(a=>string.Equals(a.Sound,alert.Sound,StringComparison.OrdinalIgnoreCase));
+                    alert.GlobalQuality=quality.SelectedIndex;
                     if(existing!=null) {
+                        alert.QualityOverride=existing.QualityOverride;
                         monitor.Remove(existing.Sound);
                         paths.Remove(existing.Sound);
                         alerts.Remove(existing);
@@ -640,6 +649,7 @@ namespace POE2FilterAudioImage {
                     saved.SelectedIndex=-1;
                     if(active!=null) edit(active);
                     else {
+                        individual.SelectedIndex=0;
                         setAnimation(null);
                         chance.Value=100;
                         opacity.Value=100;
@@ -686,6 +696,7 @@ namespace POE2FilterAudioImage {
                     }
                     sounds.SelectedItem=sounds.Items.Cast<Rule>().FirstOrDefault(r=>r.Sound==previous.Sound && r.Category==previous.Category);
                     var last=alerts.Find(item=>item.Sound==previous.Sound);
+                    individual.SelectedIndex=last==null?0:QualityPicker.Index(last.QualityOverride);
                     setAnimation(last==null?null:last.Animation);
                     once.IsChecked=previous.Once;
                     opacity.Value=previous.Opacity ?? 100;
@@ -729,7 +740,7 @@ namespace POE2FilterAudioImage {
                         Size=currentSize, Chance=(int)chance.Value, Sensitivity=(int)sensitivity.Value,
                         SortAudio=audioPicker.Alphabetical, SortMedia=mediaPicker.Alphabetical,
                         Language=language.SelectedIndex==1 ? "pt-BR" : "en-US",
-                        Paused=paused, UseEtw=monitor.UseEtw, Alerts=alerts, Paths=paths
+                        GlobalQuality=quality.SelectedIndex, Paused=paused, UseEtw=monitor.UseEtw, Alerts=alerts, Paths=paths
                     }.Save(settingsFolder);
                     saveSucceeded=true;
                     persistence.Text=L.Text("Settings saved automatically.","Configurações salvas automaticamente.");
@@ -755,6 +766,11 @@ namespace POE2FilterAudioImage {
                 slider.ValueChanged+=delegate { schedule(); };
             foreach(var box in new[]{filters,sounds,media})
                 box.SelectionChanged+=delegate { schedule(); };
+            quality.SelectionChanged+=delegate {
+                foreach(var alert in alerts) alert.GlobalQuality=quality.SelectedIndex;
+                save();
+            };
+            individual.SelectionChanged+=delegate {schedule();};
             visual.Changed+=schedule;
             audioPicker.Changed+=save;
             mediaPicker.Changed+=save;

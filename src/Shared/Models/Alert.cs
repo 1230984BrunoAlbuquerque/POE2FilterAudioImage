@@ -3,6 +3,10 @@ namespace POE2FilterAudioImage {
     public class Alert {
         // Older profiles lack this field. Zero is an explicit choice.
         public int? Chance = 100, Opacity = 100;
+        // Runtime only. Profiles serialize public alert fields, never local quality choices.
+        internal int GlobalQuality;
+        internal int? QualityOverride;
+        internal int Quality { get {return QualityOverride??GlobalQuality;} }
         public bool Once;
         public Motion Animation;
         public Alert Snapshot() {return (Alert)MemberwiseClone();}
