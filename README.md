@@ -2,6 +2,16 @@
 
 POE2FilterAudioImage is a Windows desktop app that displays an image, animation, or muted video when it detects a custom loot filter sound in Path of Exile 2.
 
+## Shared profiles
+
+Both editors offer **Shared profiles**. The original Local Profile works offline without an account. A maintainer must [configure the Worker and Discord login](cloud/SETUP.pt-BR.md) and build the app with its public endpoint before online features are available.
+
+Sign in through Discord in your default browser. Allow it to open POE2FilterAudioImage to finish automatically. If prompted, use Open app. Both editors register the poe2filteraudioimage URL scheme for the current Windows user when starting login. Older builds must update to use shared profiles. Join with an invitation, then activate one subscription at a time. Only the configured owner creates profiles and manages members. Editors select which changes to publish. Sync before publishing if someone else updated the profile.
+
+The active subscription checks for changes on startup and every 15 minutes. Unrelated local edits stay private. When the same alert has changed on both sides, use **Sync now** to keep the entire local alert or take the published version. Remote deletions of customized alerts require individual confirmation. A previous local snapshot can be restored after an in-place sync.
+
+Shared profiles send alert settings, audio references and visual media to the configured Worker. They exclude audio files, loot filters, local paths and quality preferences. Each member needs the matching sounds on their own PC. The service stores Discord IDs, usernames, memberships, sessions, invitations and revision metadata. Sign out to end the session. Revoking membership blocks future downloads without deleting files already on a member's PC.
+
 Choose **General → Detection method** in the main editor or **Detection method** in Legacy. Both editors save the same choice locally. Only one method triggers overlays at a time.
 
 | Method | When to use it | Windows permissions |
