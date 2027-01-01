@@ -42,3 +42,9 @@ settings.json.*.tmp
 *.p12
 *.key
 *.pem
+# Cloudflare local environment
+cloud/node_modules/
+cloud/.wrangler/
+cloud/.dev.vars*
+cloud/wrangler.jsonc
+cloud/.env*

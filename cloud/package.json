@@ -1,0 +1,11 @@
+{
+  "devDependencies": {
+    "miniflare": "5.20261217.1",
+    "wrangler": "4.177.0"
+  },
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "setup": "node setup.mjs"
+  }
+}
