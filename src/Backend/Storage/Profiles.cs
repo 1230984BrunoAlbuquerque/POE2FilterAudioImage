@@ -34,6 +34,26 @@ namespace POE2FilterAudioImage {
             return bytes;
         }
 
+        internal static void ValidateRules(List<Alert> rules) {
+            var comparer=StringComparer.OrdinalIgnoreCase;
+            var sounds=new HashSet<string>(comparer);
+            foreach(var a in rules) {
+                if(a==null || string.IsNullOrWhiteSpace(a.Sound)) throw new InvalidDataException(L.Text("Invalid rule.","Regra inválida."));
+                ValidateName(a.Media);
+                if(a.Visual!=null) a.Visual.Validate();
+                if(a.Animation!=null) a.Animation.Validate();
+                foreach(var part in a.Sound.Split('/','\\')) ValidateName(part);
+                string ext=Path.GetExtension(a.Sound).ToLowerInvariant();
+                if((ext!=".mp3" && ext!=".wav") || !sounds.Add(a.Sound.Replace('/','\\')) || !IsImage(a.Media) ||
+                   a.Duration<=0 || a.Size<=0 || a.Sensitivity<0 || a.Sensitivity>100 ||
+                   a.Opacity<0 || a.Opacity>100 || a.Chance<0 || a.Chance>100 || a.FadeIn<0 || a.FadeOut<0 ||
+                   (long)a.FadeIn+a.FadeOut>a.Duration)
+                    throw new InvalidDataException(L.Text("Invalid or duplicate rule for ","Regra inválida ou duplicada para ")+a.Sound);
+                a.Chance=a.Chance ?? 100;
+                a.Opacity=a.Opacity ?? 100;
+            }
+        }
+
         public static List<Alert> Import(string path,string images,Func<List<Alert>,bool> confirm) {
             var created=new List<string>();
             var comparer=StringComparer.OrdinalIgnoreCase;
@@ -46,22 +66,7 @@ namespace POE2FilterAudioImage {
                         rules=(List<Alert>)new DataContractJsonSerializer(typeof(List<Alert>)).ReadObject(json);
                     if(rules==null || rules.Count==0 || rules.Count>2000)
                         throw new InvalidDataException(L.Text("Profile is empty or contains too many rules.","Perfil vazio ou com excesso de regras."));
-                    var sounds=new HashSet<string>(comparer);
-                    foreach(var a in rules) {
-                        if(a==null || string.IsNullOrWhiteSpace(a.Sound)) throw new InvalidDataException(L.Text("Invalid rule.","Regra inválida."));
-                        ValidateName(a.Media);
-                        if(a.Visual!=null) a.Visual.Validate();
-                        if(a.Animation!=null) a.Animation.Validate();
-                        foreach(var part in a.Sound.Split('/','\\')) ValidateName(part);
-                        string ext=Path.GetExtension(a.Sound).ToLowerInvariant();
-                        if((ext!=".mp3" && ext!=".wav") || !sounds.Add(a.Sound.Replace('/','\\')) || !IsImage(a.Media) ||
-                           a.Duration<=0 || a.Size<=0 || a.Sensitivity<0 || a.Sensitivity>100 ||
-                           a.Opacity<0 || a.Opacity>100 || a.Chance<0 || a.Chance>100 || a.FadeIn<0 || a.FadeOut<0 ||
-                           (long)a.FadeIn+a.FadeOut>a.Duration)
-                            throw new InvalidDataException(L.Text("Invalid or duplicate rule for ","Regra inválida ou duplicada para ")+a.Sound);
-                        a.Chance=a.Chance ?? 100;
-                        a.Opacity=a.Opacity ?? 100;
-                    }
+                    ValidateRules(rules);
                     if(!confirm(rules)) return new List<Alert>();
                     Directory.CreateDirectory(images);
                     int remaining=256*1024*1024;

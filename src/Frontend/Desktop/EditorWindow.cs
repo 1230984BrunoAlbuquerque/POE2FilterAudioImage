@@ -113,6 +113,19 @@ namespace POE2FilterAudioImage.Desktop {
                 if(model.Draft!=null)throw new InvalidOperationException(T("Save or cancel the new alert first.","Salve ou cancele o novo alerta primeiro."));
                 model.Flush();
             },sandbox==null);
+            shared=new SharedProfiles(window,model.DirectoryPath,model.Images,model.Data.Shared,delegate {
+                if(model.Draft!=null)throw new InvalidOperationException(T("Save or cancel the new alert first.","Salve ou cancele o novo alerta primeiro."));
+                model.Flush();
+            },state=>{
+                foreach(var a in model.Alerts)model.Monitor.Remove(a.Sound);
+                model.Data.Shared=state.Shared;
+                model.Data.Alerts=state.Alerts;model.Data.Paths=state.Paths;
+                model.Data.QualityOverrides=state.QualityOverrides;
+                model.Selected=model.Alerts.FirstOrDefault();
+                model.Refresh(Filters.Folder);
+                Render();
+                Note(model.Issues.FirstOrDefault()??shared.Current);
+            },Note,sandbox==null);
             var close=Find<Border>("Exit");
             close.MouseLeftButtonDown+=(s,e)=>{e.Handled=true;window.Close();};
             close.MouseEnter+=delegate {close.Effect=new System.Windows.Media.Effects.DropShadowEffect {Color=Colors.Gold,ShadowDepth=0,BlurRadius=12};};
@@ -261,8 +274,10 @@ namespace POE2FilterAudioImage.Desktop {
             if(model.Diagnostics) {cpu=process.TotalProcessorTime;clock.Restart();diagnostics.Start();}
             else diagnostics.Stop();
         }
+        SharedProfiles shared;
         void ProfilePage() {
             Title(T("Profiles","Perfis"));
+            Row(shared.Current,Button(T("Shared profiles","Perfis compartilhados"),shared.Open));
             panel.Children.Add(Text(T("Import merges alerts by sound. Export includes settings and visual media.","A importação combina alertas por som. A exportação inclui ajustes e mídias visuais.")));
             Row(T("Saved alerts","Alertas salvos"),Text(model.Alerts.Count.ToString()));
             if(model.Alerts.Count==0) panel.Children.Add(Text(T("No alerts yet.","Nenhum alerta cadastrado.")));

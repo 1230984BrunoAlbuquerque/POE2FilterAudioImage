@@ -4,11 +4,18 @@ using Forms = System.Windows.Forms;
 
 namespace POE2FilterAudioImage {
     internal static class NotificationArea {
+        static readonly System.Collections.Generic.Dictionary<Window,Forms.NotifyIcon> icons=new System.Collections.Generic.Dictionary<Window,Forms.NotifyIcon>();
+        internal static void ProfileNotice(Window host,string text){
+            Forms.NotifyIcon icon;
+            if(icons.TryGetValue(host,out icon)&&icon.Visible)
+                icon.ShowBalloonTip(7000,"POE2FilterAudioImage",text,Forms.ToolTipIcon.None);
+        }
         internal static void Attach(Window window) {
             var previous=WindowState.Normal;
             var image=System.Drawing.Icon.ExtractAssociatedIcon(Forms.Application.ExecutablePath);
             var menu=new Forms.ContextMenuStrip();
             var tray=new Forms.NotifyIcon {Icon=image,Text=window.Title,ContextMenuStrip=menu};
+            icons[window]=tray;
             var open=menu.Items.Add("Open");
             var exit=menu.Items.Add("Exit");
 
@@ -37,6 +44,7 @@ namespace POE2FilterAudioImage {
                 }
             };
             window.Closed+=delegate {
+                icons.Remove(window);
                 tray.Dispose();
                 menu.Dispose();
                 if(image!=null) image.Dispose();

@@ -131,6 +131,7 @@ class Tests {
         Console.WriteLine("OK: ETW synthetic create/read/close, reuse, truncated events, v0/v1 x86/x64");
     }
     [STAThread] static void Main() {
+        if(Environment.GetEnvironmentVariable("POE_SYNC_LOOPBACK")!=null){SyncTests.Client();return;}
         CheckFilterLoading();
         CheckFileProbe();
         if(Overlay.AdaptiveMode(1,.8,1)!=4 || Overlay.AdaptiveMode(1,.4,1)!=3 ||
@@ -183,6 +184,7 @@ class Tests {
         var dir=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString())).FullName;
         try {
             UpdateTests.Run(dir);
+            SyncTests.Run(dir);
             var filter=Path.Combine(dir,"a.filter");
             File.WriteAllText(filter,"# [[0100]] Index\n#====\n# [[0300]] Gems\n#====\n# Subcategory\nShow\nBaseType == \"A\" \"B\"\nCustomAlertSound \"low sound.mp3\" 50\nHide\nCustomAlertSound \"x.wav\"");
             var rules=Filters.Read(filter);

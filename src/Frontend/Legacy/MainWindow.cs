@@ -178,6 +178,7 @@ namespace POE2FilterAudioImage {
             visual=new VisualEditor(this.sample);
             var paths=new Dictionary<string,string>();
 
+            SharedState sharedState=initial==null?null:initial.Shared;
             Action save=delegate {};
             var pendingAudio=new HashSet<string>();
             Func<Alert,string> describe=a=>a.Category+" — "+a.Sound+"   →   "+a.Media+"   ·   "+(a.Chance ?? 100)+"%";
@@ -640,6 +641,8 @@ namespace POE2FilterAudioImage {
                 Profiles.Export(dlg.FileName,alerts,images);
                 status.Text=L.Text("Profile exported.","Perfil exportado.");
             });
+            SharedProfiles shared=null;
+            ButtonFor(L.Text("Shared profiles","Perfis compartilhados"),delegate {shared.Open();});
             panel.Children.Add(status);
             bool restoring=true;
             sounds.SelectionChanged += delegate {
@@ -732,6 +735,7 @@ namespace POE2FilterAudioImage {
                 pendingAudio.Clear();
                 try {
                     new LocalSettings {
+                        Shared=sharedState,
                         Filter=filters.SelectedItem as string, Media=media.SelectedItem as string,
                         Category=rule==null ? null : rule.Category, Sound=rule==null ? null : rule.Sound,
                         Duration=(int)(duration.IsEnabled ? duration.Value : manualDuration),
@@ -785,6 +789,20 @@ namespace POE2FilterAudioImage {
                 replacement.Show();
                 Close();
             };
+            shared=new SharedProfiles(this,settingsFolder,images,sharedState,delegate {
+                if(loadError!=null)throw new InvalidDataException(loadError);
+                save();if(!saveSucceeded)throw new IOException(persistence.Text);
+            },state=>{
+                saved.SelectedIndex=-1;
+                foreach(var a in alerts)monitor.Remove(a.Sound);
+                alerts.Clear();paths.Clear();
+                sharedState=state.Shared;
+                alerts.AddRange(state.Alerts);
+                foreach(var pair in state.Paths)paths[pair.Key]=pair.Value;
+                showList();refresh();
+                if(alerts.Count>0)saved.SelectedIndex=0;
+                status.Text=shared.Current;
+            },text=>status.Text=text,imageFolder==null);
             Closing+=delegate { if(delay.IsEnabled) save(); };
             panel.Children.Insert(panel.Children.IndexOf(language)+2,new UpdatePanel(this,settingsFolder,delegate {
                 if(loadError!=null)throw new InvalidDataException(loadError);

@@ -19,6 +19,7 @@ namespace POE2FilterAudioImage {
             GlobalQuality=value>=0 && value<=4?value:0;
             foreach(var a in Alerts) a.GlobalQuality=GlobalQuality;
         }
+        public SharedState Shared;
         public List<Alert> Alerts;
         public Dictionary<string,string> Paths;
 

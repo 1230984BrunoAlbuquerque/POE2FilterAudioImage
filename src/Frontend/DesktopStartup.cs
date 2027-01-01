@@ -6,6 +6,8 @@ namespace POE2FilterAudioImage {
     internal static class DesktopStartup {
         internal static int Run(Func<Window> createWindow) {
             var args=Environment.GetCommandLineArgs();
+            if(args.Length>=2 && args[1]=="--discord-return")
+                return args.Length==3?DiscordReturn.Forward(args[2]):1;
             bool applying=args.Length>=2 && args[1]=="--apply-update";
             try {
                 if(applying){

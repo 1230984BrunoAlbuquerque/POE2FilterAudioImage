@@ -9,7 +9,7 @@ if (!(Test-Path bin/NAudio.dll) -or (Get-FileHash vendor/NAudio.dll).Hash -ne (G
 $coreRefs = @("WindowsBase","PresentationCore") | ForEach-Object { "/r:$fx\WPF\$_.dll" }
 $refs = $coreRefs + '/r:Microsoft.CSharp.dll' + '/r:System.Windows.Forms.dll' + "/r:$fx\WPF\PresentationFramework.dll"
 $common = @('/nologo','/optimize+','/r:bin/NAudio.dll','/r:System.Drawing.dll','/codepage:65001',
-    '/r:System.Xaml.dll','/r:System.Runtime.Serialization.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll')
+    '/r:System.Security.dll','/r:System.Xaml.dll','/r:System.Runtime.Serialization.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll')
 $core = (Get-ChildItem src/Shared,src/Backend -Recurse -Filter *.cs).FullName
 # Check the backend without any frontend sources.
 New-Item -ItemType Directory -Force obj | Out-Null
@@ -31,7 +31,7 @@ $targets = [ordered]@{
     'Tests' = 'Tests'
 }
 foreach ($target in $targets.Keys) {
-    [string[]]$options = if ($target -eq 'Tests') { '/target:exe','tests\Tests.cs','tests\UpdateTests.cs','tools\FileReadMonitor\Collector.cs' } else { '/target:winexe','/win32icon:icon/DoryaniIcon.ico' }
+    [string[]]$options = if ($target -eq 'Tests') { '/target:exe','tests\Tests.cs','tests\UpdateTests.cs','tests\SyncTests.cs','tools\FileReadMonitor\Collector.cs' } else { '/target:winexe','/win32icon:icon/DoryaniIcon.ico' }
     & "$fx/csc.exe" @common @views @refs "/main:$($targets[$target])" "/out:bin/$target.exe" @options @files
     if ($LASTEXITCODE) { throw "Build failed for $target" }
 }
